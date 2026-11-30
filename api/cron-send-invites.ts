@@ -289,7 +289,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             { propertyName: 'hs_object_id', operator: 'IN', values: TEST_DEAL_IDS }
           ]
         }],
-        properties: ['dealname', 'dealstage', 'portal_activated', 'closedate', 'dashboard_invite_sent'],
+        properties: ['dealname', 'dealstage', 'portal_activated', 'closedate', 'dashboard_invite_sent', 'dashboard_activation_date'],
         limit: 100
       };
     } else {
@@ -304,9 +304,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             { propertyName: 'portal_activated', operator: 'EQ', value: 'true' }
           ]
         }],
-        // Explicit order so the backlog drains predictably, oldest first.
-        sorts: [{ propertyName: 'createdate', direction: 'ASCENDING' }],
-        properties: ['dealname', 'dealstage', 'portal_activated', 'closedate', 'dashboard_invite_sent'],
+        // Newest deals first. The "Dashboard Reminders" workflow clears
+        // Dashboard Invite Sent in batches every four weeks, which can put a few
+        // hundred older deals into this queue at once. Oldest-first meant a school
+        // that signed up today would sit behind that whole backlog, waiting days
+        // for the login they just paid for. Newest-first keeps new customers at the
+        // front; the re-invite backlog drains behind them over the following nights.
+        sorts: [{ propertyName: 'createdate', direction: 'DESCENDING' }],
+        properties: ['dealname', 'dealstage', 'portal_activated', 'closedate', 'dashboard_invite_sent', 'dashboard_activation_date'],
         limit: 100
       };
     }
@@ -347,6 +352,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       //  so this makes the test meaningful — the stage ID must genuinely match.)
       if (WON_STAGE_IDS.indexOf(String(props.dealstage)) === -1) {
         results.skipped.push({ dealId, reason: 'stage not in the qualifying list', dealstage: props.dealstage });
+        continue;
+      }
+
+      // NEVER re-invite someone who is already using their dashboard.
+      //
+      // Sending an invite deletes the customer's existing Supabase login and
+      // creates a fresh one, which wipes the password they set. That is harmless
+      // for someone who never activated, and destructive for someone who did.
+      //
+      // The only way an activated deal reaches this loop is if its Dashboard
+      // Invite Sent stamp was cleared - which the "Dashboard Reminders" workflow
+      // does deliberately, to trigger a fresh login alongside each reminder email.
+      // That workflow is supposed to enrol only deals with no activation date, and
+      // it is rebuilt by hand every July 1, so a dropped filter is a real
+      // possibility. This check means a mistake there cannot reach a customer.
+      //
+      // Deliberately placed above the per-run cap so it is always reported on the
+      // night it happens, rather than hiding behind "cap reached" for days. It is
+      // also not stamped back - leaving it unstamped means it reappears in
+      // tomorrow's report, and keeps nagging until the workflow is fixed.
+      if (props.dashboard_activation_date) {
+        results.skipped.push({
+          dealId,
+          dealname: props.dealname,
+          reason: 'already activated; invite stamp was cleared in error'
+        });
         continue;
       }
 
