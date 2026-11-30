@@ -1,4 +1,5 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import nodemailer from 'nodemailer';
 
 /**
  * REQUEST A NEW DASHBOARD LINK
@@ -142,6 +143,50 @@ async function deleteExistingUser(supabaseUrl: string, serviceKey: string, email
   }
 }
 
+const ALERT_TO = 'heather@yearbooklife.com, production@yearbooklife.com';
+
+/**
+ * Tell staff when a customer asked for a link and did not get one.
+ *
+ * The customer always sees the same friendly message, so that this form cannot be
+ * used to work out who is a YearbookLife customer. The cost of that is that a
+ * genuine failure is invisible: the customer is told a link is on its way, waits,
+ * gets nothing, presses the button again, and eventually rings us. This closes
+ * that gap on our side without changing what the customer is told.
+ *
+ * Best-effort. If the alert cannot be sent, the request still succeeds.
+ */
+async function alertStaff(email: string, reason: string, detail: string): Promise<void> {
+  try {
+    const user = process.env.GMAIL_USER;
+    const pass = process.env.GMAIL_APP_PASSWORD;
+    if (!user || !pass) return;
+
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: user, pass: pass }
+    });
+
+    await transporter.sendMail({
+      from: 'YearbookLife Dashboard <' + user + '>',
+      to: ALERT_TO,
+      subject: 'Dashboard link request FAILED — ' + email,
+      text:
+        'A yearbook admin asked for a new dashboard link and did NOT receive one.\n' +
+        'They were shown the usual "a new link is on its way" message, so they are\n' +
+        'waiting for an email that will never arrive. They will probably call.\n\n' +
+        'Admin:  ' + email + '\n' +
+        'Reason: ' + reason + '\n\n' +
+        'Supabase said:\n' + detail + '\n\n' +
+        'Time: ' + new Date().toISOString() + '\n'
+    });
+  } catch (e) {
+    console.error('alertStaff failed for', email, e instanceof Error ? e.message : e);
+  }
+}
+
 // The same message goes back whether or not we found the customer, so this form
 // can't be used to work out who is and isn't a YearbookLife customer.
 const FRIENDLY = {
@@ -237,8 +282,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       body: JSON.stringify({ email: email })
     });
 
-    // 6) Stamp every qualifying deal so tonight's cron does NOT send another invite
-    //    and invalidate the link we just sent. This is the important bit.
+    // 6) Work out whether an email actually went out.
+    //
+    // Only stamp Dashboard Invite Sent when it did. Stamping on a failure would
+    // tell tonight's cron that this admin has been invited, so it would never
+    // retry them - the silent dead end that stopped returning admins getting
+    // their links in the first place.
+    const inviteText = await inviteResp.text();
+    const alreadyExists = /already|registered/i.test(inviteText);
+    const deleteFailed = (delResult === 'delete-failed' || delResult === 'lookup-failed' || delResult === 'delete-error');
+
     if (inviteResp.ok) {
       const now = new Date();
       const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -249,9 +302,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
     } else {
-      const detail = await inviteResp.text();
+      // Say plainly which of the known dead ends this was, so the alert is useful
+      // to whoever picks up the phone rather than just a status code.
+      let reason: string;
+      if (deleteFailed) {
+        reason = 'Their old login could not be removed (' + delResult + '), so Supabase refused to ' +
+                 'issue a new invite. Nothing was emailed.';
+      } else if (alreadyExists && delResult === 'no-existing-user') {
+        reason = 'Supabase says this address is already registered, but our lookup found no login ' +
+                 'for it. The two disagree, so nothing was emailed. Check for the login in Supabase ' +
+                 'by hand.';
+      } else if (alreadyExists) {
+        reason = 'Supabase rejected the invite as already registered even though the old login was ' +
+                 'cleared. Nothing was emailed.';
+      } else {
+        reason = 'Supabase rejected the invite with status ' + inviteResp.status + '. Nothing was emailed.';
+      }
+
       console.error('request-new-link invite failed for', email, inviteResp.status,
-        'deleteResult=' + delResult, detail.substring(0, 200));
+        'deleteResult=' + delResult, inviteText.substring(0, 200));
+      await alertStaff(email, reason, inviteText.substring(0, 300));
     }
 
     return res.status(200).json(FRIENDLY);
