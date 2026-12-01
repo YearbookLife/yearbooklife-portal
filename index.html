@@ -675,6 +675,31 @@
           Stay up to date with important announcements, deadlines, and helpful tips for your yearbook project.
         </p>
 
+        <!-- YEARBOOK PROGRESS CHECK-IN -->
+        <div id="progressCheckin" style="margin-bottom: 30px; display: none; clear: both;">
+          <!-- Full card (shown when no answer yet or on Update) -->
+          <div id="progressCardFull" style="background: linear-gradient(135deg, #f0fdfa 0%, #e0f2fe 100%); border: 1px solid #99f6e4; border-radius: 14px; padding: 24px 26px;">
+            <div style="font-size: 18px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">How's your yearbook coming along?</div>
+            <div style="font-size: 14px; color: #475569; margin-bottom: 18px;">Quick check so we know when to reach out. Takes one click.</div>
+            <div id="progressPills" style="display: flex; flex-wrap: wrap; gap: 10px;">
+              <button class="progress-pill" onclick="saveProgress('Not started / Need help')">Not started / Need help</button>
+              <button class="progress-pill" onclick="saveProgress('Just started')">Just started</button>
+              <button class="progress-pill" onclick="saveProgress('About halfway')">About halfway</button>
+              <button class="progress-pill" onclick="saveProgress('Nearly done')">Nearly done</button>
+              <button class="progress-pill" onclick="saveProgress('Ready to submit')">Ready to submit</button>
+            </div>
+          </div>
+          <!-- Collapsed line (shown after they answer) -->
+          <div id="progressCardCollapsed" style="display: none; align-items: center; gap: 10px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 12px 18px; font-size: 14px;">
+            <span style="color: #14b8a6; font-weight: 700;">&#10003;</span>
+            <span style="color: #334155;">Progress: <strong id="progressCurrentValue" style="color: #0f766e;"></strong></span>
+            <a href="#" onclick="reopenProgress(event)" style="color: #0891b2; font-weight: 600; text-decoration: none; margin-left: auto;">Update</a>
+          </div>
+          <!-- Suggestion shown under the collapsed line, matched to their answer.
+               Filled in by renderProgressSuggestion(). -->
+          <div id="progressSuggestion" style="display: none;"></div>
+        </div>
+
         <!-- PINNED CANVA PROGRAM POSTER (Canva plans only; no seasonal window) -->
         <div id="pinnedCanvaProgram" style="display:none; float:left; width:260px; margin:0 28px 20px 0;">
           <div style="position:relative; max-width:260px; margin:0; cursor:pointer;" onclick="openCanvaPosterLightbox()">
@@ -715,30 +740,6 @@
           </div>
         </div>
 
-        <!-- YEARBOOK PROGRESS CHECK-IN -->
-        <div id="progressCheckin" style="margin-bottom: 30px; display: none;">
-          <!-- Full card (shown when no answer yet or on Update) -->
-          <div id="progressCardFull" style="background: linear-gradient(135deg, #f0fdfa 0%, #e0f2fe 100%); border: 1px solid #99f6e4; border-radius: 14px; padding: 24px 26px;">
-            <div style="font-size: 18px; font-weight: 700; color: #0f766e; margin-bottom: 6px;">How's your yearbook coming along?</div>
-            <div style="font-size: 14px; color: #475569; margin-bottom: 18px;">Quick check so we know when to reach out. Takes one click.</div>
-            <div id="progressPills" style="display: flex; flex-wrap: wrap; gap: 10px;">
-              <button class="progress-pill" onclick="saveProgress('Not started / Need help')">Not started / Need help</button>
-              <button class="progress-pill" onclick="saveProgress('Just started')">Just started</button>
-              <button class="progress-pill" onclick="saveProgress('About halfway')">About halfway</button>
-              <button class="progress-pill" onclick="saveProgress('Nearly done')">Nearly done</button>
-              <button class="progress-pill" onclick="saveProgress('Ready to submit')">Ready to submit</button>
-            </div>
-          </div>
-          <!-- Collapsed line (shown after they answer) -->
-          <div id="progressCardCollapsed" style="display: none; align-items: center; gap: 10px; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 12px 18px; font-size: 14px;">
-            <span style="color: #14b8a6; font-weight: 700;">&#10003;</span>
-            <span style="color: #334155;">Progress: <strong id="progressCurrentValue" style="color: #0f766e;"></strong></span>
-            <a href="#" onclick="reopenProgress(event)" style="color: #0891b2; font-weight: 600; text-decoration: none; margin-left: auto;">Update</a>
-          </div>
-          <!-- Suggestion shown under the collapsed line, matched to their answer.
-               Filled in by renderProgressSuggestion(). -->
-          <div id="progressSuggestion" style="display: none;"></div>
-        </div>
 
         <div id="bulletinPosts" style="display: block; font-size: 0;">
           <!-- Bulletin posts will be loaded from Google Sheet via API -->
