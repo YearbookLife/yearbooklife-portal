@@ -99,9 +99,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     const dealId = String(body.dealId || '').trim();
     const progress = String(body.progress || '').trim();
+    // completed:true means they acted on the suggestion (booked a webinar,
+    // opened the proofing guide). That is the second half of the check-in; the
+    // dashboard stops asking once it is stamped. See initProgressCheckin.
+    const completed = body.completed === true || String(body.completed) === 'true';
 
     if (!dealId) return res.status(400).json({ error: 'dealId required' });
-    if (ALLOWED.indexOf(progress) === -1) {
+    if (!completed && ALLOWED.indexOf(progress) === -1) {
       return res.status(400).json({ error: 'invalid progress value' });
     }
 
@@ -117,17 +121,54 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // ---- safe to write -------------------------------------------------
-    const resp = await hs(`/crm/v3/objects/deals/${dealId}`, token, {
+    const properties: Record<string, any> = {};
+    if (completed) {
+      // HubSpot date properties want UTC midnight in milliseconds.
+      const now = new Date();
+      properties.book_progress_completed =
+        Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    } else {
+      properties.book_progress = progress;
+      // A fresh answer starts a fresh round, so clear any previous completion.
+      // Without this, someone who finished a round in January and updated their
+      // answer in February would never see the new suggestion.
+      properties.book_progress_completed = '';
+    }
+
+    let resp = await hs(`/crm/v3/objects/deals/${dealId}`, token, {
       method: 'PATCH',
-      body: JSON.stringify({ properties: { book_progress: progress } })
+      body: JSON.stringify({ properties })
     });
 
+    let detail = resp.ok ? '' : await resp.text();
+
+    // If the Book Progress Completed property has not been created in HubSpot
+    // yet, HubSpot rejects the whole write and the customer's answer is lost
+    // along with it. Rather than break the check-in for everyone until someone
+    // adds the field, drop it and save what we can.
+    if (!resp.ok && detail.indexOf('book_progress_completed') !== -1) {
+      console.error('save-progress: the Book Progress Completed property does not exist in ' +
+                    'HubSpot yet, so the follow-up cannot be recorded. Create it as a Date ' +
+                    'picker on deals with internal name book_progress_completed.');
+      delete properties.book_progress_completed;
+      if (Object.keys(properties).length === 0) {
+        return res.status(200).json({ ok: true, dealId, progress, completed, degraded: true });
+      }
+      resp = await hs(`/crm/v3/objects/deals/${dealId}`, token, {
+        method: 'PATCH',
+        body: JSON.stringify({ properties })
+      });
+      detail = resp.ok ? '' : await resp.text();
+      if (resp.ok) {
+        return res.status(200).json({ ok: true, dealId, progress, completed, degraded: true });
+      }
+    }
+
     if (!resp.ok) {
-      const detail = await resp.text();
       return res.status(resp.status).json({ error: 'HubSpot update failed', detail });
     }
 
-    return res.status(200).json({ ok: true, dealId, progress });
+    return res.status(200).json({ ok: true, dealId, progress, completed });
 
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'error';

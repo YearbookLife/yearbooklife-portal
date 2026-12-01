@@ -1553,7 +1553,52 @@
       return false;
     }
 
-    // Show the card: full version if they've never answered, collapsed line if they have.
+    /* -------------------------------------------------------------------------
+       WHEN THE CHECK-IN IS SHOWN
+
+       Answering is only half of it. The suggestion that appears underneath has
+       something to act on - book a webinar, read the proofing guide - and the
+       check-in is not finished until they act on it. So it keeps appearing at
+       every login until BOTH are done, then stays away for 60 days before
+       asking again.
+
+       Book Progress Completed (a date on the deal) is what records the second
+       half. Empty means they have answered but not acted yet.
+
+       Where a suggestion happens to have no buttons at all, answering IS the
+       whole task, so it completes itself - see showProgressCollapsed.
+    ------------------------------------------------------------------------- */
+    const PROGRESS_REPEAT_DAYS = 60;
+
+    // Whole days since a HubSpot date, or null when it is not set.
+    function progressDaysSince(raw) {
+      const s = String(raw == null ? '' : raw).trim();
+      if (!s) return null;
+      const ms = /^\d+$/.test(s) ? Number(s) : Date.parse(s);
+      if (!ms || isNaN(ms)) return null;
+      return Math.floor((Date.now() - ms) / 86400000);
+    }
+
+    // Record that they acted on the suggestion. Runs at most once: the guard
+    // matters because the click handler and the no-button path can both reach
+    // here, and a customer may click more than one button.
+    let progressCompletionSent = false;
+    async function markProgressTaskDone() {
+      if (progressCompletionSent) return;
+      if (progressDaysSince(customerData.bookProgressCompleted) !== null) return;
+      progressCompletionSent = true;
+      customerData.bookProgressCompleted = new Date().toISOString();
+      try {
+        await fetch('/api/save-progress', {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ dealId: dealId, completed: true })
+        });
+      } catch (err) {
+        console.warn('Could not record the check-in follow-up:', err);
+      }
+    }
+
     function initProgressCheckin() {
       const wrap = document.getElementById('progressCheckin');
       if (!wrap) return;
@@ -1566,12 +1611,20 @@
       // On = December through June. Off = July through November.
       if (!isInProgressSeason()) { wrap.style.display = 'none'; return; }
 
+      const answered = String(customerData.bookProgress || '').trim();
+      const sinceDone = progressDaysSince(customerData.bookProgressCompleted);
+      const dueAgain = sinceDone !== null && sinceDone >= PROGRESS_REPEAT_DAYS;
+
+      // Finished recently - leave them alone until the 60 days are up.
+      if (sinceDone !== null && !dueAgain) { wrap.style.display = 'none'; return; }
+
       wrap.style.display = 'block';
-      const current = String(customerData.bookProgress || '').trim();
-      if (current) {
-        showProgressCollapsed(current);
-      } else {
+      if (!answered || dueAgain) {
+        // Never answered, or it is time for a fresh update.
         showProgressFull();
+      } else {
+        // Answered, but they have not acted on the suggestion yet.
+        showProgressCollapsed(answered);
       }
     }
 
@@ -1661,7 +1714,7 @@
 
     function renderProgressSuggestion(value) {
       const box = document.getElementById('progressSuggestion');
-      if (!box) return;
+      if (!box) return false;
 
       const links = progressLinksFor(customerData.planChoice);
       const due = progressDuePhrase();
@@ -1696,7 +1749,7 @@
       } else {
         box.style.display = 'none';
         box.innerHTML = '';
-        return;
+        return false;
       }
 
       box.innerHTML =
@@ -1707,6 +1760,7 @@
       + '</div>';
       box.style.display = 'block';
       box.setAttribute('data-progress-value', value);
+      return btns.trim().length > 0;
     }
 
     // Track which suggestions actually get used. Plan only, never anything
@@ -1721,6 +1775,9 @@
           action: el.getAttribute('data-progress-action'),
           progress: box.getAttribute('data-progress-value') || 'unknown'
         });
+        // Any of the buttons counts. Someone who opened the training videos has
+        // engaged; chasing them for the webinar as well would read as broken.
+        markProgressTaskDone();
       });
     });
 
@@ -1731,7 +1788,10 @@
       if (valEl) valEl.textContent = value;
       if (full) full.style.display = 'none';
       if (collapsed) collapsed.style.display = 'flex';
-      renderProgressSuggestion(value);
+      const hasButtons = renderProgressSuggestion(value);
+      // Nothing to click means there is nothing left to do, so close it out now
+      // rather than showing the same line at every login forever.
+      if (!hasButtons) markProgressTaskDone();
     }
 
     function reopenProgress(e) {
@@ -1749,6 +1809,10 @@
 
       // Optimistically collapse right away (feels instant)
       customerData.bookProgress = value;
+      // A new answer starts a new round: they have to act on the new suggestion
+      // before it goes away. The server clears the date too.
+      customerData.bookProgressCompleted = '';
+      progressCompletionSent = false;
       showProgressCollapsed(value);
 
       try {

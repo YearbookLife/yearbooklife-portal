@@ -142,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ---- 3. Safe to return the data -----------------------------------
     const dealResponse = await hs(
-      `/crm/v3/objects/deals/${dealId}?properties=dealname,plan_choice,submit_date,cover_due_date,final___of_books,final___of_pages,final_binding_type,book_size,paper_weight,delivery_est_,final_base_price_per_book,multi_year_term,contract_shipping,books_shipping_address,books_shipping_address_2,books_shipping_city,books_shipping_state,books_shipping_zip,optional_item_1,optional_item_1_price,optional_item_2,optional_item_2_price,optional_item_3,optional_item_3_price,invoiceurl,canva_google_drive,canva_submission_form_link,canvacoverdimensions,cover_width,cover_height,cover_gap,urgent_portal_message,portal_message_title,portal_message_type,final_review_completed,book_progress`,
+      `/crm/v3/objects/deals/${dealId}?properties=dealname,plan_choice,submit_date,cover_due_date,final___of_books,final___of_pages,final_binding_type,book_size,paper_weight,delivery_est_,final_base_price_per_book,multi_year_term,contract_shipping,books_shipping_address,books_shipping_address_2,books_shipping_city,books_shipping_state,books_shipping_zip,optional_item_1,optional_item_1_price,optional_item_2,optional_item_2_price,optional_item_3,optional_item_3_price,invoiceurl,canva_google_drive,canva_submission_form_link,canvacoverdimensions,cover_width,cover_height,cover_gap,urgent_portal_message,portal_message_title,portal_message_type,final_review_completed,book_progress,book_progress_completed`,
       accessToken
     );
 
@@ -169,6 +169,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       coverDueDate: properties.cover_due_date || '',
       finalReviewCompleted: properties.final_review_completed || '',
       bookProgress: properties.book_progress || '',
+      bookProgressCompleted: properties.book_progress_completed || '',
       deliveryDate: properties.delivery_est_ || 'TBD',
       basePricePerBook: parseFloat(properties.final_base_price_per_book || '0'),
       multiYearTerm: properties.multi_year_term || 'N/A',
