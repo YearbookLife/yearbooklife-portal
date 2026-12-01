@@ -19,7 +19,7 @@ import crypto from 'crypto';
 const OPEN_PASS_MS = 2 * 60 * 1000;
 const SESSION_PASS_MS = 8 * 60 * 60 * 1000;
 
-interface PassPayload { typ: 'open' | 'session'; email: string; exp: number; }
+interface PassPayload { typ: 'open' | 'session'; email: string; exp: number; deal?: string; }
 
 function getSecret(): string | null {
   const s = process.env.PORTRAITPOP_SECRET;
@@ -71,6 +71,47 @@ async function emailFromSupabaseToken(accessToken: string): Promise<string | nul
   }
 }
 
+/** "P-yb" is the internal HubSpot value for the "Admin" label. */
+function isAdminTag(yearbookTitle: any): boolean {
+  const tags = String(yearbookTitle || '').split(/[,;]/).map(t => t.trim().toLowerCase());
+  return tags.indexOf('p-yb') !== -1;
+}
+
+/**
+ * Is this email the Admin contact on this deal?
+ *
+ * The deal id comes from the dashboard, so it is checked rather than trusted:
+ * without this someone could record their PortraitPop use against another
+ * school. Failing this check only drops the usage record - it never stops the
+ * tool opening, which is why the result is optional rather than an error.
+ */
+async function ownsDeal(email: string, dealId: string): Promise<boolean> {
+  try {
+    const token = process.env.HUBSPOT_ACCESS_TOKEN;
+    if (!token || !/^\d+$/.test(dealId)) return false;
+    const hs = (path: string) => fetch('https://api.hubapi.com' + path, {
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
+    });
+
+    const assoc = await hs(`/crm/v3/objects/deals/${dealId}/associations/contacts`);
+    if (!assoc.ok) return false;
+    const refs = (await assoc.json()).results || [];
+
+    for (const ref of refs) {
+      const contactId = ref.toObjectId || ref.id;
+      if (!contactId) continue;
+      const c = await hs(`/crm/v3/objects/contacts/${contactId}?properties=email,yearbook_title`);
+      if (!c.ok) continue;
+      const props = (await c.json()).properties || {};
+      if (String(props.email || '').trim().toLowerCase() !== email) continue;
+      if (isAdminTag(props.yearbook_title)) return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
@@ -94,7 +135,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ ok: false, error: 'Please log in to your dashboard first.' });
     }
 
-    const pass = signPass({ typ: 'open', email: email, exp: Date.now() + OPEN_PASS_MS }, secret);
+    // Which school's dashboard they opened it from, so use can be reported per
+    // school. Verified against their own account; dropped quietly if it does not
+    // check out, because reporting is never a reason to refuse the tool.
+    const claimed = String(body.dealId || '').trim();
+    const deal = (claimed && await ownsDeal(email, claimed)) ? claimed : undefined;
+
+    const pass = signPass({ typ: 'open', email: email, exp: Date.now() + OPEN_PASS_MS, deal: deal }, secret);
     return res.status(200).json({ ok: true, pass: pass });
 
   } catch (error) {

@@ -2349,7 +2349,7 @@
         const resp = await fetch('/api/portraitpop-pass', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ accessToken: session.access_token })
+          body: JSON.stringify({ accessToken: session.access_token, dealId: dealId })
         });
         const data = await resp.json();
         if (!data.ok || !data.pass) throw new Error(data.error || 'no pass issued');

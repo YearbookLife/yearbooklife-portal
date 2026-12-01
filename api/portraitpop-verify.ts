@@ -26,7 +26,38 @@ import crypto from 'crypto';
 const OPEN_PASS_MS = 2 * 60 * 1000;
 const SESSION_PASS_MS = 8 * 60 * 60 * 1000;
 
-interface PassPayload { typ: 'open' | 'session'; email: string; exp: number; }
+interface PassPayload { typ: 'open' | 'session'; email: string; exp: number; deal?: string; }
+// ---------------------------------------------------------------------------
+// Record PortraitPop use against the school's deal.
+//
+// A DATE, never a counter. PortraitPop lives at its own address and is not in
+// this repo, so we cannot be sure how often it calls us. Writing today's date
+// is unaffected by that: HubSpot treats writing the same value again as no
+// change, so a repeat call costs nothing and cannot inflate the figure. A
+// counter would have been wrong the moment the tool called twice.
+//
+// Reporting must never break the tool: failures are swallowed and the call
+// gives up after 1.5 seconds.
+// ---------------------------------------------------------------------------
+async function stampDeal(dealId: string | undefined, property: string): Promise<void> {
+  try {
+    const token = process.env.HUBSPOT_ACCESS_TOKEN;
+    if (!token || !dealId || !/^\d+$/.test(String(dealId))) return;
+    const now = new Date();
+    const utcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    await Promise.race([
+      fetch('https://api.hubapi.com/crm/v3/objects/deals/' + dealId, {
+        method: 'PATCH',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ properties: { [property]: utcMidnight } })
+      }),
+      new Promise((resolve) => setTimeout(resolve, 1500))
+    ]);
+  } catch (e) {
+    // Never let reporting get in the way of the tool.
+  }
+}
+
 
 function getSecret(): string | null {
   const s = process.env.PORTRAITPOP_SECRET;
@@ -87,6 +118,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         message: 'Your PortraitPop session has ended. Please reopen it from the Quick Links tab of your dashboard.'
       });
     }
+
+    // PortraitPop calls this when someone builds their PDF, so a passing check
+    // means that school exported today.
+    await stampDeal(payload.deal, 'portraitpop_last_export');
 
     return res.status(200).json({ ok: true, valid: true, expiresAt: payload.exp });
 
