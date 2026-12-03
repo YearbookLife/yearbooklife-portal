@@ -42,6 +42,23 @@ const LOOKUP_MAX = 3000;
 interface FileInfo { ok: boolean; name: string; size: number; thumbUrl: string; at: number; }
 const lookups = new Map<string, FileInfo>();
 
+/** See api/gallery-list.ts for why this is duplicated rather than imported. */
+function galleryOpen(req: VercelRequest): boolean {
+  if (/^(1|true|yes|on)$/i.test(String(process.env.GALLERY_ENABLED || ''))) return true;
+
+  const expected = String(process.env.GALLERY_PREVIEW_KEY || '');
+  if (!expected) return false;
+
+  const given = String((req.query && (req.query.k as string)) || '');
+  if (given.length !== expected.length) return false;
+
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 /** Drive's thumbnail hosts, and nothing else. */
 function isGoogleThumb(url: string): boolean {
   return /^https:\/\/[a-z0-9-]+\.(googleusercontent|google)\.com\//i.test(String(url));
@@ -104,6 +121,15 @@ function safeFileName(name: string): string {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+
+  // Shut until launch. Duplicated from gallery-list rather than shared: this
+  // vercel.json builds every api/*.ts into its own function, so a shared
+  // helper file would become a function of its own. See the note there for
+  // what GALLERY_ENABLED and GALLERY_PREVIEW_KEY do.
+  if (!galleryOpen(req)) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(404).json({ error: 'gallery-closed' });
+  }
 
   const id = String((req.query.id as string) || '').trim();
   const wantsDownload = String(req.query.download || '') === '1';

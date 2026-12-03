@@ -598,8 +598,17 @@
   // Drive decides whether to hand over a picture based on the visitor's own
   // Google cookies, so hotlinking shows the art to whoever is signed in to
   // the Drive and nothing at all to everyone else. See api/gallery-image.ts.
-  var THUMB = function (id, w) { return '/api/gallery-image?id=' + encodeURIComponent(id); };
-  var DL    = function (id) { return '/api/gallery-image?download=1&id=' + encodeURIComponent(id); };
+  // While the gallery is shut, ?k=<preview key> on the address is what gets
+  // in. It is carried through to every call so the page works end to end
+  // during the build without being open to anyone else. Once GALLERY_ENABLED
+  // is set in Vercel the key is ignored and this adds nothing.
+  var previewKey = (new URLSearchParams(window.location.search).get('k') || '').trim();
+  var withKey = function (url) {
+    return previewKey ? url + (url.indexOf('?') === -1 ? '?' : '&') + 'k=' + encodeURIComponent(previewKey) : url;
+  };
+
+  var THUMB = function (id, w) { return withKey('/api/gallery-image?id=' + encodeURIComponent(id)); };
+  var DL    = function (id) { return withKey('/api/gallery-image?download=1&id=' + encodeURIComponent(id)); };
 
   // name -> { label, tags }   e.g. "Snap Red [candids, word].png"
   function parseName(raw) {
@@ -712,7 +721,7 @@
     // call fails the server still logs it, and the agreement was shown and
     // agreed to either way, which is the part that matters.
     try {
-      fetch('/api/gallery-accept', {
+      fetch(withKey('/api/gallery-accept'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1003,11 +1012,19 @@
 
   $('themeGrid').innerHTML = '<div class="loadmsg"><strong>Loading the artwork\u2026</strong></div>';
 
-  fetch('/api/gallery-list')
+  fetch(withKey('/api/gallery-list'))
     .then(function (r) {
       return r.json().then(function (body) { return { ok: r.ok, body: body }; });
     })
     .then(function (res) {
+      if (res.body && res.body.error === 'gallery-closed') {
+        // Not launched yet. Say so plainly rather than looking broken.
+        $('themeGrid').innerHTML =
+          '<div class="loadmsg"><strong>This gallery is not open yet.</strong>' +
+          '<span>Please check back once YearbookLife has released it.</span></div>';
+        $('homeCount').textContent = '';
+        return;
+      }
       if (!res.ok || !res.body || !res.body.themes) {
         showLoadError(res.body && res.body.message ? res.body.message : 'The artwork library did not answer.');
         return;
