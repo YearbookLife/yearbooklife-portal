@@ -38,6 +38,22 @@ const FOLDER_MIME = 'application/vnd.google-apps.folder';
 // download has to pass through, and anything bigger goes to Drive directly.
 const MAX_PROXY_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Where to send someone for a file too big to pass through us.
+ *
+ * NOT drive.google.com/uc?export=download. For anything over a few megabytes
+ * that address answers with Google's "can't scan this file for viruses"
+ * warning page instead of the file. The gallery starts downloads in a hidden
+ * frame, so that page rendered invisibly and the download simply never
+ * happened: clicking the button appeared to do nothing at all. Every one of
+ * the 78 pieces over 4MB was affected, including all the templates.
+ *
+ * drive.usercontent.google.com with confirm=t answers with the file itself.
+ */
+function bigFileUrl(id: string): string {
+  return `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`;
+}
+
 // The library is four levels deep (root > theme > category > subfolder).
 // The cap is what stops a stray shortcut or a loop walking forever.
 const MAX_DEPTH = 5;
@@ -193,7 +209,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // too big to pass through us, Drive serves it directly.
       if (info.size && info.size > MAX_PROXY_BYTES) {
         res.setHeader('Cache-Control', 'public, s-maxage=3600');
-        return res.redirect(302, `https://drive.google.com/uc?export=download&id=${id}`);
+        return res.redirect(302, bigFileUrl(id));
       }
       upstream = await fetch(`${DRIVE}/files/${id}?alt=media&key=${encodeURIComponent(key)}`);
     }
@@ -207,7 +223,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // A file that grew since it was last looked at can still overshoot.
     if (buffer.length > MAX_PROXY_BYTES) {
       res.setHeader('Cache-Control', 'public, s-maxage=3600');
-      return res.redirect(302, `https://drive.google.com/uc?export=download&id=${id}`);
+      return res.redirect(302, bigFileUrl(id));
     }
 
     res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/octet-stream');
