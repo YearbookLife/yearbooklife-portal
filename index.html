@@ -379,6 +379,37 @@
       line-height: 1.5;
     }
 
+    /* The Ultimate Yearbook Adviser Guide card shows the real front cover as a
+       book thumbnail. The cover sits BESIDE the text rather than above it: a
+       portrait cover stacked on top would make this card roughly twice the
+       height of its neighbours, and because grid rows stretch to their tallest
+       card that would blow out every other card on the same row. Side by side,
+       the card stays within about 20px of the others. */
+    .quick-link-card.guide-card {
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .guide-cover {
+      width: 92px;
+      height: auto;
+      flex: 0 0 auto;
+      display: block;
+      /* The cover art is mostly white, so it needs its own hairline edge and a
+         shadow to read as a book sitting on the white card. */
+      border: 1px solid #dbe3ec;
+      border-radius: 3px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+    }
+
+    .guide-text {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
     /* PortraitPop logo used as a card icon, matched to the emoji icons.
        align-self stops the flex column stretching the image and squashing it;
        36px + 11px margin equals the emoji's 39px + 8px, so titles line up. */
@@ -994,7 +1025,25 @@
             <img src="/portraitpop-icon.png" alt="" class="pp-icon">
             <div class="quick-link-title">PortraitPop Video Walkthrough</div>
             <div class="quick-link-desc">Watch how to use PortraitPop from start to finish</div>
-          </a>          <a href="https://yearbooklife.com/marketing-tools/" target="_blank" class="quick-link-card">
+          </a>
+
+          <!-- The Ultimate Yearbook Adviser Guide. Shown on every plan.
+               It sits HERE, after the three PortraitPop cards, on purpose.
+               Those three are display:none for everyone except Canva, and a
+               display:none grid item drops out of the grid completely. So on a
+               Pictavo or YBLive dashboard this card closes up right beside the
+               login card, and on a Canva dashboard it falls underneath the
+               PortraitPop row instead of pushing those cards out of line.
+               Moving this card earlier in the markup would break that. -->
+          <a href="/ultimate-yearbook-adviser-guide.pdf" target="_blank" class="quick-link-card guide-card" id="adviserGuideCard">
+            <img src="/adviser-guide-cover.png" alt="" class="guide-cover">
+            <div class="guide-text">
+              <div class="quick-link-title">The Ultimate Yearbook Adviser Guide</div>
+              <div class="quick-link-desc">Our gift to you! A step-by-step handbook for your whole yearbook project</div>
+            </div>
+          </a>
+
+          <a href="https://yearbooklife.com/marketing-tools/" target="_blank" class="quick-link-card">
             <div class="quick-link-icon">🛍️</div>
             <div class="quick-link-title">Shop Marketing Materials</div>
             <div class="quick-link-desc">Order flyers, banners, and promotional items</div>
