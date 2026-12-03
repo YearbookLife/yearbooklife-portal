@@ -61,6 +61,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
 
+  // Shut until launch, so nobody can push junk into the agreement records
+  // before the gallery is even open. Duplicated per file because this
+  // vercel.json builds every api/*.ts into its own function; see gallery-list.
+  const enabled = /^(1|true|yes|on)$/i.test(String(process.env.GALLERY_ENABLED || ''));
+  if (!enabled) {
+    const expected = String(process.env.GALLERY_PREVIEW_KEY || '');
+    const given = String((req.query && (req.query.k as string)) || '');
+    let okKey = expected.length > 0 && given.length === expected.length;
+    if (okKey) {
+      let diff = 0;
+      for (let i = 0; i < expected.length; i++) {
+        diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+      }
+      okKey = diff === 0;
+    }
+    if (!okKey) return res.status(404).json({ error: 'gallery-closed' });
+  }
+
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
 

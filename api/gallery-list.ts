@@ -207,9 +207,43 @@ async function walkTheme(folderId: string, key: string, trail: string[], depth: 
   return sections;
 }
 
+/**
+ * Is the gallery open to the public yet?
+ *
+ * Hiding the Quick Link on the dashboard stops customers FINDING the gallery,
+ * but the page and these endpoints answer anyone who types the address. Until
+ * launch that is not good enough, so the artwork itself is shut off here.
+ *
+ * GALLERY_ENABLED=true opens it to everyone. While it is unset or false, the
+ * only way in is ?k=<GALLERY_PREVIEW_KEY>, so the gallery can still be built
+ * and checked on the real site without a customer stumbling into it.
+ */
+function galleryOpen(req: VercelRequest): boolean {
+  if (/^(1|true|yes|on)$/i.test(String(process.env.GALLERY_ENABLED || ''))) return true;
+
+  const expected = String(process.env.GALLERY_PREVIEW_KEY || '');
+  if (!expected) return false;
+
+  const given = String((req.query && (req.query.k as string)) || '');
+  if (given.length !== expected.length) return false;
+
+  // Compared character by character over the whole string, so how much of the
+  // key is right cannot be worked out from how fast the answer comes back.
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) {
+    diff |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+
+  if (!galleryOpen(req)) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(404).json({ error: 'gallery-closed' });
+  }
 
   const key = process.env.GOOGLE_DRIVE_API_KEY;
   if (!key) {
