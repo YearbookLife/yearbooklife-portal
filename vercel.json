@@ -14,6 +14,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "gallery.html",
+      "use": "@vercel/static"
+    },
+    {
       "src": "pp.html",
       "use": "@vercel/static"
     },
@@ -195,6 +199,21 @@
       "methods": ["POST", "OPTIONS"]
     },
     {
+      "src": "/api/gallery-list",
+      "dest": "/api/gallery-list.ts",
+      "methods": ["GET", "OPTIONS"]
+    },
+    {
+      "src": "/api/gallery-image",
+      "dest": "/api/gallery-image.ts",
+      "methods": ["GET", "OPTIONS"]
+    },
+    {
+      "src": "/api/gallery-accept",
+      "dest": "/api/gallery-accept.ts",
+      "methods": ["POST", "OPTIONS"]
+    },
+    {
       "src": "/api/(.*)",
       "dest": "/api/index.ts",
       "methods": [
@@ -214,6 +233,10 @@
     {
       "src": "/set-password",
       "dest": "/set-password.html"
+    },
+    {
+      "src": "/gallery",
+      "dest": "/gallery.html"
     },
     {
       "src": "/(.*)",
