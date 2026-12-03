@@ -14,33 +14,42 @@ import { VercelRequest, VercelResponse } from '@vercel/node';
 // proxy ANY file on Google Drive that happens to be publicly shared, using our
 // API key and our bandwidth.
 //
-// That check walks UP from the file through its parent folders, asking Drive
-// directly. An earlier version instead fetched our own /api/gallery-list over
-// HTTP and looked the id up in it, which broke the moment the deployment sat
-// behind Vercel's access protection: the server's call to itself got the login
-// wall instead of the catalogue, and every picture failed. Asking Drive needs
-// no assumption about our own address being reachable.
+// That check walks DOWN from the gallery folder, listing it the same way
+// gallery-list does, and keeps the result for an hour.
+//
+// Two earlier attempts are worth recording so nobody tries them again:
+//
+//  1. Fetching our own /api/gallery-list over HTTP and looking the id up in
+//     it. That broke the moment the deployment sat behind Vercel's access
+//     protection, because the server's call to itself got the login wall
+//     instead of the catalogue, and every picture failed with a 502.
+//
+//  2. Walking UP from the file with files.get?fields=parents. Drive does not
+//     give an anonymous API key the parent of a link-shared file, so the walk
+//     found nothing and every picture 404'd. files.list with "'<id>' in
+//     parents" DOES work anonymously, which is what this uses.
 
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const ROOT_FOLDER_ID = '1CTeve2JnMvMmmQRRPiY-y81D2Di3381W';
+const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 // Vercel refuses to send a response body larger than about 4.5 MB. Tiles use
 // Drive's small copy so they never come close; this only matters when a
 // download has to pass through, and anything bigger goes to Drive directly.
 const MAX_PROXY_BYTES = 4 * 1024 * 1024;
 
-// The library is four levels deep (root > theme > category > subfolder), so a
-// file is at most five hops from the root. The extra hop is slack; the cap is
-// what stops a shortcut loop walking forever.
-const MAX_WALK = 6;
+// The library is four levels deep (root > theme > category > subfolder).
+// The cap is what stops a stray shortcut or a loop walking forever.
+const MAX_DEPTH = 5;
 
-// Remembering what we have already checked, per warm instance. The answer for
-// a given file does not change, so this is only re-asked after an hour.
-const LOOKUP_TTL_MS = 60 * 60 * 1000;
-const LOOKUP_MAX = 3000;
+// How long a built index is kept on a warm instance. Art is added in bulk a
+// few times a year, so an hour is generous.
+const INDEX_TTL_MS = 60 * 60 * 1000;
 
-interface FileInfo { ok: boolean; name: string; size: number; thumbUrl: string; at: number; }
-const lookups = new Map<string, FileInfo>();
+interface FileInfo { name: string; size: number; thumbUrl: string; }
+let index: Map<string, FileInfo> | null = null;
+let indexAt = 0;
+let building: Promise<Map<string, FileInfo>> | null = null;
 
 /** See api/gallery-list.ts for why this is duplicated rather than imported. */
 function galleryOpen(req: VercelRequest): boolean {
@@ -64,53 +73,68 @@ function isGoogleThumb(url: string): boolean {
   return /^https:\/\/[a-z0-9-]+\.(googleusercontent|google)\.com\//i.test(String(url));
 }
 
-async function driveGet(id: string, fields: string, key: string): Promise<any | null> {
-  const resp = await fetch(
-    `${DRIVE}/files/${id}?fields=${encodeURIComponent(fields)}&key=${encodeURIComponent(key)}`
-  );
-  if (!resp.ok) return null;
-  return resp.json();
+/** Everything directly inside one folder, following Drive's paging. */
+async function listFolder(folderId: string, key: string): Promise<any[]> {
+  const out: any[] = [];
+  let pageToken = '';
+  for (let page = 0; page < 20; page++) {
+    const params = new URLSearchParams({
+      q: `'${folderId}' in parents and trashed = false`,
+      fields: 'nextPageToken, files(id, name, mimeType, size, thumbnailLink)',
+      pageSize: '1000',
+      key: key
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const resp = await fetch(`${DRIVE}/files?${params.toString()}`);
+    if (!resp.ok) throw new Error(`Drive list failed for ${folderId}: ${resp.status}`);
+    const data = await resp.json();
+    for (const f of (data.files || [])) out.push(f);
+    pageToken = data.nextPageToken || '';
+    if (!pageToken) break;
+  }
+  return out;
+}
+
+/** Adds every file under one folder to the index, depth first. */
+async function collect(folderId: string, key: string, into: Map<string, FileInfo>, depth: number) {
+  if (depth > MAX_DEPTH) return;
+  const entries = await listFolder(folderId, key);
+  const folders: any[] = [];
+  for (const e of entries) {
+    if (e.mimeType === FOLDER_MIME) { folders.push(e); continue; }
+    into.set(String(e.id), {
+      name: String(e.name || 'artwork'),
+      size: Number(e.size || 0),
+      thumbUrl: isGoogleThumb(e.thumbnailLink || '')
+        ? String(e.thumbnailLink).replace(/=s\d+(-c)?$/, '=s800')
+        : ''
+    });
+  }
+  await Promise.all(folders.map(f => collect(f.id, key, into, depth + 1)));
 }
 
 /**
- * Is this file inside the gallery folder, and what is it?
- * Walks up the parent chain until it reaches the gallery root or runs out.
+ * The set of files that genuinely live in the gallery folder, with what each
+ * one is. Built once per instance per hour; concurrent callers share the one
+ * build rather than each starting their own.
  */
-async function describeIfInGallery(id: string, key: string): Promise<FileInfo> {
-  const cached = lookups.get(id);
-  if (cached && (Date.now() - cached.at) < LOOKUP_TTL_MS) return cached;
+async function galleryIndex(key: string): Promise<Map<string, FileInfo>> {
+  if (index && (Date.now() - indexAt) < INDEX_TTL_MS) return index;
+  if (building) return building;
 
-  const miss: FileInfo = { ok: false, name: '', size: 0, thumbUrl: '', at: Date.now() };
+  building = (async () => {
+    const built = new Map<string, FileInfo>();
+    await collect(ROOT_FOLDER_ID, key, built, 0);
+    index = built;
+    indexAt = Date.now();
+    return built;
+  })();
 
-  const file = await driveGet(id, 'name,size,thumbnailLink,parents,mimeType', key);
-  if (!file) return miss;
-
-  // Walk up. A file can technically sit in more than one folder, so follow the
-  // first parent at each step; the library does not use multiple parents.
-  let parents: string[] = file.parents || [];
-  let inGallery = false;
-  for (let hop = 0; hop < MAX_WALK && parents.length; hop++) {
-    const parentId = String(parents[0]);
-    if (parentId === ROOT_FOLDER_ID) { inGallery = true; break; }
-    const parent = await driveGet(parentId, 'parents', key);
-    if (!parent) break;
-    parents = parent.parents || [];
+  try {
+    return await building;
+  } finally {
+    building = null;
   }
-
-  const info: FileInfo = {
-    ok: inGallery,
-    name: String(file.name || 'artwork'),
-    size: Number(file.size || 0),
-    thumbUrl: isGoogleThumb(file.thumbnailLink || '')
-      ? String(file.thumbnailLink).replace(/=s\d+(-c)?$/, '=s800')
-      : '',
-    at: Date.now()
-  };
-
-  // Keep the cache from growing without bound on a long-lived instance.
-  if (lookups.size > LOOKUP_MAX) lookups.clear();
-  lookups.set(id, info);
-  return info;
 }
 
 /** Strips anything that would let a file name break the download header. */
@@ -144,10 +168,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!key) return res.status(503).json({ error: 'gallery-not-configured' });
 
   try {
-    const info = await describeIfInGallery(id, key);
-    if (!info.ok) {
-      // Either someone guessed an id, or Drive could not be reached. Both
-      // should look the same from outside.
+    const info = (await galleryIndex(key)).get(id);
+    if (!info) {
+      // Either someone guessed an id, or it is a file outside the gallery.
       return res.status(404).json({ error: 'not-in-gallery' });
     }
 
