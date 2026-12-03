@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exclusive Art Gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  .loadmsg {
+    grid-column: 1 / -1;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 40px 24px; text-align: center;
+    color: #9FB3C8; font-size: 14px; line-height: 1.6;
+  }
+  .loadmsg strong { color: #E8F1F8; font-size: 16px; }
+</style>
+<style>
+  :root{
+    --navy-900:#061826;
+    --navy-800:#0B2840;
+    --navy-700:#103A5C;
+    --navy-ink:#0B2840;
+    --panel:#0E2E49;
+    --panel-2:#123A5C;
+    --line:rgba(255,255,255,.10);
+    --line-strong:rgba(255,255,255,.18);
+    --text:#EAF3FA;
+    --muted:#92AFC6;
+    --orange:#FF6A00;
+    --yellow:#FFC107;
+    --teal:#00B3A4;
+    --aqua:#D9F4F2;
+    --radius:16px;
+    --shadow:0 18px 50px rgba(0,0,0,.42);
+  }
+  :root:not([data-theme="light"]){ color-scheme: dark; }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){ color-scheme: dark; } }
+  :root[data-theme="dark"]{ color-scheme: dark; }
+
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  /* The agreement screen blurs and slightly scales up the gallery behind it.
+     On a narrow phone that 1.5% is enough to push the page past the edge of
+     the screen, so the html element has to be clipped as well as the body. */
+  html{ -webkit-text-size-adjust:100%; overflow-x:hidden; }
+  body{
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    background:#061826;
+    background-image:
+      radial-gradient(1100px 620px at 12% -8%, rgba(255,106,0,.17), transparent 60%),
+      radial-gradient(900px 560px at 92% 0%, rgba(0,179,164,.16), transparent 62%),
+      linear-gradient(180deg,#0B2840 0%,#061826 58%,#04121E 100%);
+    background-attachment:fixed;
+    color:var(--text);
+    min-height:100vh;
+    overflow-x:hidden;
+  }
+  h1,h2,h3,.display{ font-family:'Outfit',sans-serif; letter-spacing:-.02em; }
+  img{ max-width:100%; display:block; }
+  button{ font:inherit; color:inherit; cursor:pointer; border:0; background:none; }
+  a{ color:inherit; }
+  .wrap{ max-width:1280px; margin:0 auto; padding:0 16px; }
+  .hidden{ display:none !important; }
+
+  /* On a small screen the school name is the first thing allowed to give way,
+     so a long one never shoves the top bar off the side of the phone. */
+  .school-chip{ min-width:0; }
+  #topSchool{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+
+  /* while the agreement is up, the gallery sits behind it, out of focus */
+  body.gated{ overflow:hidden; }
+  body.gated #app{
+    filter:blur(8px) saturate(.75) brightness(.7);
+    transform:scale(1.015); transform-origin:center top;
+    pointer-events:none; user-select:none;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:40;
+    background:rgba(6,24,38,.80);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .topbar-in{ display:flex; align-items:center; gap:16px; padding:14px 16px; max-width:1280px; margin:0 auto; }
+  .brand{ display:flex; align-items:center; gap:11px; min-width:0; }
+  .brand-mark{
+    width:38px; height:38px; border-radius:11px; flex:0 0 auto;
+    background:linear-gradient(135deg,var(--orange),var(--yellow));
+    display:grid; place-items:center;
+    font-family:'Outfit',sans-serif; font-weight:800; font-size:17px; color:#06202F;
+    box-shadow:0 6px 18px rgba(255,106,0,.34);
+  }
+  .brand-text{ min-width:0; }
+  .brand-name{ font-family:'Outfit',sans-serif; font-weight:700; font-size:15px; line-height:1.15; white-space:nowrap; }
+  .brand-sub{ font-size:11px; color:var(--muted); letter-spacing:.09em; text-transform:uppercase; font-weight:600; white-space:nowrap; }
+  .spacer{ flex:1 1 auto; }
+  .school-chip{
+    display:inline-flex; align-items:center; gap:8px;
+    background:rgba(0,179,164,.14); border:1px solid rgba(0,179,164,.38);
+    color:#8FE8DF; padding:7px 13px; border-radius:999px;
+    font-size:12.5px; font-weight:600; white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis;
+  }
+  .school-chip .dot{ width:7px; height:7px; border-radius:50%; background:var(--teal); flex:0 0 auto; }
+
+  /* ---------- hero ---------- */
+  .hero{ padding:40px 0 16px; }
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:9px;
+    font-size:11.5px; font-weight:700; letter-spacing:.15em; text-transform:uppercase;
+    color:var(--yellow); margin-bottom:14px;
+  }
+  .eyebrow::before{ content:""; width:26px; height:2px; background:linear-gradient(90deg,var(--orange),var(--yellow)); border-radius:2px; }
+  .hero h1{ font-size:clamp(32px,5.4vw,54px); font-weight:800; line-height:1.03; margin-bottom:14px; }
+  .hero h1 .pop{
+    background:linear-gradient(100deg,var(--orange),var(--yellow));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .hero p{ color:var(--muted); font-size:16px; line-height:1.65; max-width:620px; }
+
+  /* ---------- search + filters ---------- */
+  .toolbar{ display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:20px 0 8px; }
+  .search{
+    position:relative; flex:1 1 320px; min-width:0;
+  }
+  .search input{
+    width:100%; font:inherit; font-size:14.5px; color:var(--text);
+    background:rgba(255,255,255,.055); border:1px solid var(--line-strong);
+    border-radius:12px; padding:13px 15px 13px 42px; outline:none;
+  }
+  .search input::placeholder{ color:#6E8BA3; }
+  .search input:focus{ border-color:rgba(255,193,7,.55); background:rgba(255,255,255,.08); }
+  .search svg{ position:absolute; left:14px; top:50%; transform:translateY(-50%); opacity:.5; }
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 4px; }
+  .chip{
+    border:1px solid var(--line-strong); background:rgba(255,255,255,.04);
+    color:var(--muted); padding:7px 14px; border-radius:999px; font-size:12.5px; font-weight:600;
+    transition:all .15s ease;
+  }
+  .chip:hover{ color:var(--text); border-color:rgba(255,255,255,.3); }
+  .chip.on{ background:var(--yellow); border-color:var(--yellow); color:#06202F; }
+
+  /* ---------- theme grid ---------- */
+  .section-head{ display:flex; align-items:baseline; gap:14px; margin:34px 0 18px; flex-wrap:wrap; }
+  .section-head h2{ font-size:21px; font-weight:700; }
+  .section-head .count{ color:var(--muted); font-size:13.5px; }
+
+  .theme-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(282px,1fr)); gap:20px; padding-bottom:10px; }
+  .theme-card{
+    position:relative; text-align:left; width:100%;
+    background:linear-gradient(180deg,var(--panel) 0%,#0A2638 100%);
+    border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;
+    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .theme-card:hover{ transform:translateY(-4px); border-color:var(--accent,var(--orange)); box-shadow:var(--shadow); }
+  .theme-card:focus-visible{ outline:2px solid var(--yellow); outline-offset:3px; }
+  .theme-bar{ height:4px; background:linear-gradient(90deg,var(--accent,#FF6A00),var(--accent2,#FFC107)); }
+  .collage{ display:grid; grid-template-columns:1fr 1fr; gap:2px; background:rgba(255,255,255,.05); aspect-ratio:16/11; }
+  .cell{ position:relative; overflow:hidden; background:#0A2334; display:grid; place-items:center; }
+  .cell .ph{
+    position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:8px;
+    font-size:9.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:rgba(255,255,255,.34);
+    background:linear-gradient(135deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+  }
+  .cell img{ position:relative; width:100%; height:100%; object-fit:cover; }
+  .cell img.contain{ object-fit:contain; padding:11px; }
+  .theme-body{ padding:16px 17px 18px; }
+  .theme-name{ font-family:'Outfit',sans-serif; font-size:19px; font-weight:700; margin-bottom:7px; }
+  .theme-blurb{ color:var(--muted); font-size:13px; line-height:1.5; margin-bottom:13px; min-height:38px; }
+  .cats{ display:flex; flex-wrap:wrap; gap:6px; }
+  .cat-pill{
+    font-size:11px; font-weight:600; letter-spacing:.02em;
+    background:rgba(255,255,255,.06); border:1px solid var(--line);
+    color:#B6CCDE; padding:4px 9px; border-radius:7px;
+  }
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    background:linear-gradient(135deg,var(--orange),#FF8A2B); color:#fff;
+    padding:11px 18px; border-radius:11px; font-weight:700; font-size:14px;
+    text-decoration:none; box-shadow:0 8px 22px rgba(255,106,0,.3);
+    transition:transform .14s ease, box-shadow .14s ease;
+  }
+  .btn:hover{ transform:translateY(-1px); box-shadow:0 11px 26px rgba(255,106,0,.42); }
+  .btn:disabled{
+    background:rgba(255,255,255,.06); color:#6B88A0; border:1px solid var(--line);
+    cursor:not-allowed; transform:none; box-shadow:none;
+  }
+  .btn.ghost{
+    background:rgba(255,255,255,.05); border:1px solid var(--line-strong); color:var(--text); box-shadow:none;
+  }
+  .btn.ghost:hover{ background:rgba(255,255,255,.1); box-shadow:none; }
+  .btn.sm{ padding:8px 14px; font-size:13px; border-radius:9px; }
+
+  /* ---------- theme detail ---------- */
+  .crumb{ display:flex; align-items:center; gap:10px; color:var(--muted); font-size:13.5px; padding:26px 0 0; }
+  .crumb button{ color:var(--muted); font-weight:600; display:inline-flex; align-items:center; gap:6px; }
+  .crumb button:hover{ color:var(--yellow); }
+
+  .theme-hero{
+    display:flex; flex-wrap:wrap; gap:18px; align-items:flex-end; justify-content:space-between;
+    padding:18px 0 6px; border-bottom:1px solid var(--line); margin-bottom:8px;
+  }
+  .theme-hero h2{ font-size:clamp(26px,4.2vw,38px); font-weight:800; line-height:1.08; }
+  .theme-hero .kw{ color:var(--muted); font-size:13.5px; margin-top:8px; max-width:560px; line-height:1.55; }
+
+  /* ---------- category accordions ---------- */
+  .cat-block{
+    border:1px solid var(--line); border-radius:14px; overflow:hidden;
+    background:rgba(255,255,255,.022); margin-bottom:12px;
+  }
+  .cat-block.open{ background:rgba(255,255,255,.035); border-color:var(--line-strong); }
+  .cat-toggle{
+    display:flex; align-items:center; gap:12px; width:100%; text-align:left;
+    padding:17px 18px; transition:background .14s ease;
+  }
+  .cat-toggle:hover{ background:rgba(255,255,255,.04); }
+  .cat-toggle:focus-visible{ outline:2px solid var(--yellow); outline-offset:-2px; }
+  .cat-dot{ width:9px; height:9px; border-radius:3px; background:var(--accent,var(--orange)); flex:0 0 auto; }
+  .cat-name{ font-family:'Outfit',sans-serif; font-size:17px; font-weight:700; }
+  .cat-toggle .n{ color:var(--muted); font-size:13px; }
+  .chev{ margin-left:auto; color:var(--muted); flex:0 0 auto; transition:transform .2s ease; }
+  .cat-block.open .chev{ transform:rotate(180deg); color:var(--text); }
+  .cat-panel{ padding:0 18px 18px; }
+  .cat-tools{ display:flex; flex-wrap:wrap; gap:9px; margin-bottom:13px; }
+
+  .art-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:14px; }
+  .tile{
+    position:relative; border-radius:13px; overflow:hidden; text-align:left; width:100%;
+    background:#0A2436; border:1px solid var(--line); aspect-ratio:1/1;
+    transition:transform .16s ease, border-color .16s ease;
+  }
+  .tile:hover{ transform:translateY(-3px); border-color:var(--accent,var(--orange)); }
+  .tile:focus-visible{ outline:2px solid var(--yellow); outline-offset:3px; }
+  .tile .ph{
+    position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:14px;
+    font-size:11.5px; font-weight:600; color:rgba(255,255,255,.4); line-height:1.4;
+    background:
+      repeating-linear-gradient(45deg,rgba(255,255,255,.028) 0 10px,transparent 10px 20px),
+      linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.012));
+  }
+  .tile img{ position:relative; width:100%; height:100%; object-fit:contain; padding:13px; }
+  .tile img.cover{ object-fit:cover; padding:0; }
+  .tile .meta{
+    position:absolute; left:0; right:0; bottom:0; padding:22px 11px 9px;
+    background:linear-gradient(transparent,rgba(4,16,26,.93));
+    font-size:11.5px; font-weight:600; color:#DCE9F3;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .tile .dl{
+    position:absolute; top:8px; right:8px; width:31px; height:31px; border-radius:9px;
+    background:rgba(6,24,38,.78); border:1px solid var(--line-strong);
+    display:grid; place-items:center; opacity:0; transition:opacity .15s ease, background .15s ease;
+  }
+  .tile:hover .dl, .tile:focus-within .dl{ opacity:1; }
+  .tile .dl:hover{ background:var(--orange); border-color:var(--orange); }
+
+  /* ---------- gate ---------- */
+  .gate{
+    position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:20px;
+    background:rgba(4,14,23,.74); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
+    overflow-y:auto;
+  }
+  .gate-card{
+    width:100%; max-width:560px; margin:auto;
+    background:linear-gradient(180deg,#0E2E49,#0A2335);
+    border:1px solid var(--line-strong); border-radius:20px; box-shadow:var(--shadow);
+    overflow:hidden;
+  }
+  .gate-top{ height:5px; background:linear-gradient(90deg,var(--orange),var(--yellow),var(--teal)); }
+  .gate-in{ padding:30px 30px 26px; }
+  .gate-badge{
+    display:inline-flex; align-items:center; gap:8px; margin-bottom:16px;
+    background:rgba(255,193,7,.13); border:1px solid rgba(255,193,7,.35); color:var(--yellow);
+    padding:6px 12px; border-radius:999px; font-size:11px; font-weight:700; letter-spacing:.11em; text-transform:uppercase;
+  }
+  .gate-in h2{ font-size:25px; font-weight:800; margin-bottom:9px; line-height:1.18; }
+  .gate-lead{ color:var(--muted); font-size:14px; line-height:1.65; margin-bottom:17px; }
+  .gate-lead strong{ color:var(--aqua); font-weight:600; }
+  .terms{
+    background:rgba(255,255,255,.035); border:1px solid var(--line); border-radius:13px;
+    padding:16px 17px; margin-bottom:18px;
+  }
+  .terms p{ font-size:13.2px; color:#C3D6E5; line-height:1.6; margin-bottom:10px; }
+  .terms .yes{
+    display:flex; gap:10px; align-items:flex-start;
+    font-size:13.4px; line-height:1.6; font-weight:500; color:#A9E9E1;
+    background:rgba(0,179,164,.11); border:1px solid rgba(0,179,164,.32);
+    border-radius:10px; padding:11px 13px; margin-bottom:14px;
+  }
+  .terms .yes svg{ flex:0 0 auto; margin-top:2px; color:var(--teal); }
+  .terms ul{ list-style:none; display:grid; gap:8px; }
+  .terms li{ font-size:13.2px; color:#C3D6E5; line-height:1.55; padding-left:21px; position:relative; }
+  .terms li::before{
+    content:""; position:absolute; left:4px; top:7px; width:6px; height:6px; border-radius:50%;
+    background:var(--orange);
+  }
+  .terms .tail{ font-size:12.4px; color:var(--muted); margin:11px 0 0; line-height:1.55; }
+
+  .agree-row{ display:flex; gap:11px; align-items:flex-start; margin-bottom:16px; cursor:pointer; }
+  .agree-row input{
+    appearance:none; -webkit-appearance:none; flex:0 0 auto;
+    width:21px; height:21px; margin-top:1px; border-radius:6px;
+    border:2px solid var(--line-strong); background:rgba(255,255,255,.05);
+    cursor:pointer; position:relative; transition:all .14s ease;
+  }
+  .agree-row input:checked{ background:var(--teal); border-color:var(--teal); }
+  .agree-row input:checked::after{
+    content:""; position:absolute; left:6px; top:2px; width:5px; height:10px;
+    border:solid #06202F; border-width:0 2.5px 2.5px 0; transform:rotate(43deg);
+  }
+  .agree-row input:focus-visible{ outline:2px solid var(--yellow); outline-offset:2px; }
+  .agree-row span{ font-size:13.6px; line-height:1.5; color:var(--text); }
+
+  .name-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
+  .field label{
+    display:block; font-size:11px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted); margin-bottom:6px;
+  }
+  .field input{
+    width:100%; font:inherit; font-size:14.5px; color:var(--text);
+    background:rgba(255,255,255,.05); border:1px solid var(--line-strong);
+    border-radius:10px; padding:11px 13px; outline:none;
+  }
+  .field input::placeholder{ color:#5F7D96; }
+  .field input:focus{ border-color:rgba(0,179,164,.6); background:rgba(255,255,255,.08); }
+  .gate-actions{ display:flex; flex-direction:column; gap:11px; }
+  .gate-actions .btn{ width:100%; padding:13px; font-size:15px; }
+  .gate-foot{ font-size:11.6px; color:#6E8BA3; text-align:center; line-height:1.55; }
+
+  /* ---------- lightbox ---------- */
+  .lb{
+    position:fixed; inset:0; z-index:90; display:grid; place-items:center; padding:20px;
+    background:rgba(3,11,18,.93); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+  }
+  .lb-card{
+    width:100%; max-width:720px; background:linear-gradient(180deg,#0E2E49,#0A2335);
+    border:1px solid var(--line-strong); border-radius:18px; overflow:hidden; box-shadow:var(--shadow);
+  }
+  .lb-stage{
+    aspect-ratio:4/3; background:
+      repeating-conic-gradient(rgba(255,255,255,.028) 0% 25%, transparent 0% 50%) 50%/22px 22px,
+      #0A2436;
+    display:grid; place-items:center; position:relative; padding:18px;
+  }
+  .lb-stage img{ max-width:100%; max-height:100%; object-fit:contain; }
+  .lb-stage .ph{ color:rgba(255,255,255,.4); font-size:13px; text-align:center; padding:20px; }
+  .lb-foot{ padding:17px 19px; display:flex; flex-wrap:wrap; gap:13px; align-items:center; justify-content:space-between; }
+  .lb-meta h4{ font-family:'Outfit',sans-serif; font-size:17px; font-weight:700; margin-bottom:5px; }
+  .lb-tags{ display:flex; flex-wrap:wrap; gap:5px; }
+  .lb-tags span{
+    font-size:10.5px; font-weight:600; color:#9FBBD1; background:rgba(255,255,255,.06);
+    border:1px solid var(--line); padding:3px 8px; border-radius:6px;
+  }
+  .lb-close{
+    position:fixed; top:18px; right:18px; z-index:91; width:40px; height:40px; border-radius:11px;
+    background:rgba(255,255,255,.08); border:1px solid var(--line-strong); display:grid; place-items:center;
+  }
+  .lb-close:hover{ background:rgba(255,255,255,.16); }
+
+  /* ---------- footer ---------- */
+  .foot{
+    margin-top:54px; border-top:1px solid var(--line); padding:26px 0 40px;
+    color:#6E8BA3; font-size:12.5px; line-height:1.6;
+  }
+  .foot strong{ color:#9FBBD1; font-weight:600; }
+
+  /* ---------- preview controls (demo only) ---------- */
+  .pv{
+    position:fixed; right:16px; bottom:16px; z-index:70;
+    background:rgba(10,32,50,.95); border:1px solid rgba(255,193,7,.4);
+    border-radius:13px; box-shadow:var(--shadow); overflow:hidden; max-width:calc(100vw - 32px);
+  }
+  .pv-head{
+    display:flex; align-items:center; gap:9px; padding:9px 13px; cursor:pointer;
+    background:rgba(255,193,7,.1); font-size:11.5px; font-weight:700; letter-spacing:.09em;
+    text-transform:uppercase; color:var(--yellow);
+  }
+  .pv-body{ padding:13px; display:grid; gap:9px; width:262px; max-width:100%; }
+  .pv-body label{ font-size:10.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); }
+  .pv-body input{
+    width:100%; font:inherit; font-size:13px; color:var(--text);
+    background:rgba(255,255,255,.06); border:1px solid var(--line-strong);
+    border-radius:8px; padding:8px 10px; outline:none;
+  }
+  .pv-note{ font-size:11px; color:#6E8BA3; line-height:1.5; }
+
+  /* ---------- selection ("shopping") ---------- */
+  .tile .pick{
+    position:absolute; top:8px; left:8px; width:30px; height:30px; border-radius:9px; z-index:3;
+    background:rgba(6,24,38,.80); border:1px solid var(--line-strong);
+    display:grid; place-items:center; opacity:0;
+    transition:opacity .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .tile .pick svg{ opacity:0; transition:opacity .12s ease; }
+  .tile:hover .pick, .tile:focus-within .pick{ opacity:1; }
+  .tile.picked .pick{ opacity:1; background:var(--teal); border-color:var(--teal); color:#06202F; }
+  .tile.picked .pick svg{ opacity:1; }
+  .tile.picked{ border-color:var(--teal); }
+  .tile.picked::after{
+    content:""; position:absolute; inset:0; border-radius:12px; pointer-events:none;
+    box-shadow:0 0 0 2px var(--teal) inset;
+  }
+
+  .pickbar{
+    position:fixed; left:50%; transform:translateX(-50%); bottom:16px; z-index:75;
+    display:flex; align-items:center; gap:13px; flex-wrap:wrap; justify-content:center;
+    background:rgba(10,32,50,.97); border:1px solid var(--line-strong);
+    border-radius:14px; box-shadow:var(--shadow); padding:11px 14px;
+    max-width:calc(100vw - 32px);
+  }
+  .pickbar .n{ font-size:13.5px; font-weight:600; white-space:nowrap; }
+  .pickbar .n b{ color:var(--teal); }
+  .pickbar .clear{ font-size:12.5px; font-weight:600; color:var(--muted); white-space:nowrap; }
+  .pickbar .clear:hover{ color:var(--text); }
+  body.has-picks .pv{ bottom:84px; }
+
+  @media (max-width:640px){
+    .hero{ padding:32px 0 18px; }
+    .gate-in{ padding:24px 20px 22px; }
+    .name-row{ grid-template-columns:1fr; }
+    .brand-sub{ display:none; }
+    .school-chip{ font-size:11.5px; padding:6px 10px; }
+    .art-grid{ grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:11px; }
+    .theme-grid{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body class="gated">
+
+<!-- ======================= AGREEMENT GATE ======================= -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <div class="gate-top"></div>
+    <div class="gate-in">
+      <div class="gate-badge">Proprietary artwork</div>
+      <h2>Before you start designing</h2>
+      <p class="gate-lead">
+        You've been given access to the YearbookLife art library for
+        <strong id="gateSchool">your school</strong>.
+        Please read and accept the terms below.
+      </p>
+
+      <div class="terms">
+        <p class="yes">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 12.2l2.4 2.4 4.6-4.9"></path></svg>
+          <span>You and your yearbook team are welcome to customize these pieces and use them on
+            as many pages of your school's yearbook as you like!</span>
+        </p>
+        <ul>
+          <li>Use these files only in this school's yearbook.</li>
+          <li>Do not share, send, post, resell or redistribute them to anyone outside this project.</li>
+          <li>Do not use them for any other publication, product, client or personal work.</li>
+        </ul>
+      </div>
+
+      <label class="agree-row">
+        <input type="checkbox" id="agreeBox">
+        <span>I have read and agree to these terms.</span>
+      </label>
+
+      <div class="name-row">
+        <div class="field">
+          <label for="fName">First name</label>
+          <input type="text" id="fName" placeholder="Jordan" autocomplete="given-name">
+        </div>
+        <div class="field">
+          <label for="lName">Last name</label>
+          <input type="text" id="lName" placeholder="Alvarez" autocomplete="family-name">
+        </div>
+      </div>
+
+      <div class="gate-actions">
+        <button class="btn" id="enterBtn" disabled>Agree &amp; enter the gallery</button>
+        <p class="gate-foot">Your name, today's date (<span id="gateDate"></span>) and your school
+          are recorded with YearbookLife when you accept.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= APP ======================= -->
+<div id="app">
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <div class="brand">
+        <div class="brand-mark">YL</div>
+        <div class="brand-text">
+          <div class="brand-name">Exclusive Art Gallery</div>
+          <div class="brand-sub">by YearbookLife</div>
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="school-chip"><span class="dot"></span><span id="topSchool">your school</span></div>
+    </div>
+  </header>
+
+  <!-- ---------- HOME ---------- -->
+  <main id="home">
+    <div class="wrap">
+      <section class="hero">
+        <div class="eyebrow">Members only</div>
+        <h1>Artwork made for<br><span class="pop">your yearbook.</span></h1>
+      </section>
+
+      <div class="toolbar">
+        <div class="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+          <input type="search" id="searchInput" placeholder="Search themes and artwork — try “pow”, “spring”, “5th grade”">
+        </div>
+      </div>
+      <div class="chips" id="chipRow"></div>
+
+      <div class="section-head">
+        <h2 id="homeHeading">Browse by theme</h2>
+        <span class="count" id="homeCount"></span>
+      </div>
+      <div class="theme-grid" id="themeGrid"></div>
+
+      <div id="searchResults" class="hidden"></div>
+
+      <div class="foot">
+        <strong>Updating automatically.</strong> New artwork added to the YearbookLife library appears here on its own —
+        nobody has to rebuild this page.
+      </div>
+    </div>
+  </main>
+
+  <!-- ---------- THEME DETAIL ---------- -->
+  <main id="detail" class="hidden">
+    <div class="wrap">
+      <div class="crumb">
+        <button id="backBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg>
+          All themes
+        </button>
+      </div>
+      <div class="theme-hero">
+        <div>
+          <h2 id="dName"></h2>
+          <p class="kw" id="dKw"></p>
+        </div>
+        <button class="btn" id="dSelectAll">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"></path></svg>
+          Select the whole theme
+        </button>
+      </div>
+      <div id="dCats"></div>
+      <div class="foot">
+        <strong>How to use these in Canva.</strong> Download the pieces you want, then in Canva open
+        <em>Uploads → Upload files</em> and pick them from your Downloads folder.
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ======================= LIGHTBOX ======================= -->
+<div class="lb hidden" id="lb">
+  <button class="lb-close" id="lbClose" aria-label="Close">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"></path></svg>
+  </button>
+  <div class="lb-card">
+    <div class="lb-stage" id="lbStage"></div>
+    <div class="lb-foot">
+      <div class="lb-meta">
+        <h4 id="lbName"></h4>
+        <div class="lb-tags" id="lbTags"></div>
+      </div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;">
+        <button class="btn ghost" id="lbPick">Add to selection</button>
+        <a class="btn" id="lbDl" href="#" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 11l5 5 5-5"></path><path d="M4 20h16"></path></svg>
+          Download this one
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= SELECTION BAR ======================= -->
+<div class="pickbar hidden" id="pickbar">
+  <div class="n"><b id="pickCount">0</b> <span id="pickWord">pieces</span> selected</div>
+  <button class="btn sm" id="pickDl">Download them</button>
+  <button class="clear" id="pickClear">Clear</button>
+</div>
+
+<!-- ======================= PREVIEW CONTROLS (demo only) ======================= -->
+<!-- The demo preview-controls panel lived here. -->
+
+<script>
+(function () {
+  'use strict';
+
+  // Artwork is served through our own address, never straight from Drive.
+  // Drive decides whether to hand over a picture based on the visitor's own
+  // Google cookies, so hotlinking shows the art to whoever is signed in to
+  // the Drive and nothing at all to everyone else. See api/gallery-image.ts.
+  var THUMB = function (id, w) { return '/api/gallery-image?id=' + encodeURIComponent(id); };
+  var DL    = function (id) { return '/api/gallery-image?download=1&id=' + encodeURIComponent(id); };
+
+  // name -> { label, tags }   e.g. "Snap Red [candids, word].png"
+  function parseName(raw) {
+    var m = raw.match(/^(.*?)\s*\[([^\]]*)\]\s*\.(png|jpg|jpeg)$/i);
+    if (!m) return { label: raw.replace(/\.(png|jpg|jpeg)$/i, ''), tags: [] };
+    var tags = m[2].split(',').map(function (t) { return t.trim(); }).filter(function (t) { return t && t.toLowerCase() !== 'general'; });
+    return { label: m[1], tags: tags };
+  }
+
+  // Filled in from /api/gallery-list, which walks the shared Drive folder.
+  // Nothing about the artwork is written into this page: adding a theme or a
+  // picture in Drive is all it takes for it to appear here.
+  var THEMES = [];
+  var BY_ID = {};
+
+  // The design team's colours per theme. A theme that is not listed still
+  // works and simply falls back to the house palette, so a new folder in
+  // Drive never has to wait on a code change.
+  var ACCENTS = {
+    'Comic Book':    ['#FF3B30', '#FFC107'],
+    'Monsters':      ['#A855F7', '#84CC16'],
+    'Good Vibes':    ['#FB7185', '#FDBA74'],
+    'Level Up':      ['#22D3EE', '#A3E635'],
+    'Puppy':         ['#F59E0B', '#38BDF8'],
+    'Scrapbook':     ['#F4A261', '#2A9D8F'],
+    'Toy Adventure': ['#EF4444', '#3B82F6'],
+    'Social Media':  ['#00B3A4', '#FF6A00']
+  };
+  var FALLBACK_ACCENTS = [
+    ['#FF6A00', '#FFC107'], ['#00B3A4', '#A3E635'],
+    ['#A855F7', '#FB7185'], ['#3B82F6', '#22D3EE']
+  ];
+
+  // Backgrounds fill their tile; everything else is artwork on a transparent
+  // background and must sit inside the tile whole.
+  function fitFor(sectionName) {
+    return /background/i.test(sectionName) ? 'cover' : 'contain';
+  }
+
+  /** Turns one catalogue entry from the API into the shape the page renders. */
+  function toTheme(raw, index) {
+    var pair = ACCENTS[raw.name] || FALLBACK_ACCENTS[index % FALLBACK_ACCENTS.length];
+    var words = (raw.words || []).join(' \u00b7 ');
+    var kw = words + (raw.grades ? (words ? ' \u2014 ' : '') + raw.grades : '');
+    return {
+      id: String(raw.id || raw.name).replace(/[^A-Za-z0-9]+/g, '').toLowerCase(),
+      name: raw.name,
+      accent: pair[0],
+      accent2: pair[1],
+      blurb: '',
+      kw: kw,
+      cats: (raw.sections || []).map(function (s) {
+        return {
+          name: s.name,
+          fit: fitFor(s.name),
+          items: (s.items || []).map(function (it) { return [it.id, it.fileName || it.title]; })
+        };
+      })
+    };
+  }
+
+  // normalise: parse every filename once
+  function normalise() {
+    BY_ID = {};
+    THEMES.forEach(function (t) {
+    t.all = [];
+    t.cats.forEach(function (c) {
+      c.pieces = c.items.map(function (p) {
+        var parsed = parseName(p[1]);
+        var piece = { id: p[0], label: parsed.label, tags: parsed.tags, fit: c.fit, cat: c.name, theme: t.name, accent: t.accent };
+        t.all.push(piece);
+        return piece;
+        });
+      });
+    });
+    THEMES.forEach(function (t) { t.all.forEach(function (p) { BY_ID[p.id] = p; }); });
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
+
+  /* ---------------- gate ---------------- */
+  // The dashboard builds the link with the school on it, so a gallery passed
+  // on to an outside designer still says who it came from. The deal id is the
+  // part that gets recorded: the server looks the school up from it, so a
+  // name edited in the address bar cannot change what we store.
+  var linkParams = new URLSearchParams(window.location.search);
+  var dealId = (linkParams.get('d') || '').trim();
+  var school = (linkParams.get('school') || '').trim() || 'your school';
+  function paintSchool() {
+    ['gateSchool','topSchool'].forEach(function (id) {
+      var el = $(id); if (el) el.textContent = school;
+    });
+  }
+  $('gateDate').textContent = new Date().toLocaleDateString(undefined, { month:'long', day:'numeric', year:'numeric' });
+
+  function syncGate() {
+    var ok = $('agreeBox').checked && $('fName').value.trim().length > 0 && $('lName').value.trim().length > 0;
+    $('enterBtn').disabled = !ok;
+  }
+  ['agreeBox','fName','lName'].forEach(function (id) {
+    $(id).addEventListener('input', syncGate);
+    $(id).addEventListener('change', syncGate);
+  });
+  $('enterBtn').addEventListener('click', function () {
+    var btn = $('enterBtn');
+    btn.disabled = true;
+
+    // Recording the acceptance must never be what keeps somebody out. If this
+    // call fails the server still logs it, and the agreement was shown and
+    // agreed to either way, which is the part that matters.
+    try {
+      fetch('/api/gallery-accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName: $('fName').value.trim(),
+          lastName: $('lName').value.trim(),
+          school: school,
+          dealId: dealId
+        })
+      }).catch(function () {});
+    } catch (e) { /* carry on regardless */ }
+
+    $('gate').classList.add('hidden');
+    document.body.classList.remove('gated');
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------------- rendering ---------------- */
+  function cellHTML(piece, size) {
+    if (!piece) return '<div class="cell"><div class="ph">YearbookLife</div></div>';
+    return '<div class="cell">' +
+      '<div class="ph">' + esc(piece.label) + '</div>' +
+      '<img loading="lazy" alt="" src="' + THUMB(piece.id, size || 400) + '"' +
+      (piece.fit === 'contain' ? ' class="contain"' : '') +
+      ' onerror="this.style.display=\'none\'">' +
+    '</div>';
+  }
+
+  function themeCardHTML(t) {
+    var covers = t.all.slice(0, 4);
+    var cells = '';
+    for (var i = 0; i < 4; i++) cells += cellHTML(covers[i], 400);
+    return '<button class="theme-card" data-theme="' + t.id + '" style="--accent:' + t.accent + ';--accent2:' + t.accent2 + '">' +
+      '<div class="theme-bar"></div>' +
+      '<div class="collage">' + cells + '</div>' +
+      '<div class="theme-body">' +
+        '<div class="theme-name">' + esc(t.name) + '</div>' +
+        '<div class="theme-blurb">' + esc(t.blurb) + '</div>' +
+        '<div class="cats">' + t.cats.map(function (c) {
+            return '<span class="cat-pill">' + esc(c.name) + '</span>';
+          }).join('') + '</div>' +
+      '</div>' +
+    '</button>';
+  }
+
+  function tileHTML(p) {
+    return '<button class="tile" data-piece="' + esc(p.id) + '" style="--accent:' + p.accent + '">' +
+      '<div class="ph">' + esc(p.label) + '</div>' +
+      '<img loading="lazy" alt="" src="' + THUMB(p.id, 500) + '"' + (p.fit === 'cover' ? ' class="cover"' : '') +
+      ' onerror="this.style.display=\'none\'">' +
+      '<span class="pick" title="Add to selection">' +
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"></path></svg>' +
+      '</span>' +
+      '<span class="dl" title="Download this one">' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 11l5 5 5-5"></path><path d="M4 20h16"></path></svg>' +
+      '</span>' +
+      '<span class="meta">' + esc(p.label) + '</span>' +
+    '</button>';
+  }
+
+  /** Draws the home screen once the catalogue has arrived. */
+  function paintCatalogue() {
+    $('themeGrid').innerHTML = THEMES.map(themeCardHTML).join('');
+    $('homeCount').textContent = THEMES.length + (THEMES.length === 1 ? ' theme' : ' themes');
+
+    var tagCount = {};
+    THEMES.forEach(function (t) {
+      t.all.forEach(function (p) {
+        p.tags.forEach(function (tag) { tagCount[tag] = (tagCount[tag] || 0) + 1; });
+      });
+    });
+    var topTags = Object.keys(tagCount).sort(function (a, b) { return tagCount[b] - tagCount[a]; }).slice(0, 9);
+    $('chipRow').innerHTML = topTags.map(function (tag) {
+      return '<button class="chip" data-tag="' + esc(tag) + '">' + esc(tag) + '</button>';
+    }).join('');
+  }
+
+  var activeTag = '';
+  $('chipRow').addEventListener('click', function (e) {
+    var c = e.target.closest('.chip'); if (!c) return;
+    var tag = c.getAttribute('data-tag');
+    activeTag = (activeTag === tag) ? '' : tag;
+    Array.prototype.forEach.call($('chipRow').children, function (el) {
+      el.classList.toggle('on', el.getAttribute('data-tag') === activeTag);
+    });
+    runSearch();
+  });
+
+  /* ---------------- search ---------------- */
+  function runSearch() {
+    var q = $('searchInput').value.trim().toLowerCase();
+    if (!q && !activeTag) {
+      $('themeGrid').classList.remove('hidden');
+      $('searchResults').classList.add('hidden');
+      $('homeHeading').textContent = 'Browse by theme';
+      $('homeCount').textContent = THEMES.length + ' themes';
+      return;
+    }
+    var hits = [];
+    THEMES.forEach(function (t) {
+      t.all.forEach(function (p) {
+        var hay = (p.label + ' ' + p.tags.join(' ') + ' ' + p.theme + ' ' + p.cat).toLowerCase();
+        var okQ = !q || hay.indexOf(q) !== -1;
+        var okT = !activeTag || p.tags.indexOf(activeTag) !== -1;
+        if (okQ && okT) hits.push(p);
+      });
+    });
+    $('themeGrid').classList.add('hidden');
+    $('searchResults').classList.remove('hidden');
+    $('homeHeading').textContent = 'Matching artwork';
+    $('homeCount').textContent = hits.length + (hits.length === 1 ? ' piece' : ' pieces');
+    $('searchResults').innerHTML = hits.length
+      ? '<div class="art-grid">' + hits.map(tileHTML).join('') + '</div>'
+      : '<p style="color:var(--muted);font-size:14.5px;padding:8px 0 20px;">Nothing matched. Try a shorter word, or clear the filter.</p>';
+    syncPicks();
+  }
+  $('searchInput').addEventListener('input', runSearch);
+
+  /* ---------------- theme detail ---------------- */
+  var currentTheme = '';
+  function openTheme(id) {
+    var t = THEMES.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    currentTheme = t.id;
+    $('dName').textContent = t.name;
+    $('dKw').textContent = t.kw || t.blurb;
+    $('dCats').innerHTML = t.cats.map(function (c) {
+      var inner = c.pieces.length
+        ? '<div class="cat-tools">' +
+            '<button class="btn ghost sm" data-selall="' + esc(t.id) + '::' + esc(c.name) + '">Select all ' + esc(c.name.toLowerCase()) + '</button>' +
+          '</div>' +
+          '<div class="art-grid">' + c.pieces.map(tileHTML).join('') + '</div>'
+        : '<p style="color:var(--muted);font-size:13.5px;">Loads from the library on the live page.</p>';
+      return '<section class="cat-block" style="--accent:' + t.accent + '">' +
+        '<button class="cat-toggle" aria-expanded="false">' +
+          '<span class="cat-dot"></span>' +
+          '<span class="cat-name">' + esc(c.name) + '</span>' +
+          '<span class="n">' + (c.pieces.length ? c.pieces.length + ' shown' : '') + '</span>' +
+          '<svg class="chev" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>' +
+        '</button>' +
+        '<div class="cat-panel" hidden>' + inner + '</div>' +
+      '</section>';
+    }).join('');
+    $('home').classList.add('hidden');
+    $('detail').classList.remove('hidden');
+    syncPicks();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- selection ("shopping") ---------------- */
+  var picks = [];
+  var lbCurrent = null;
+
+  function isPicked(id) { return picks.indexOf(id) !== -1; }
+
+  function syncPicks() {
+    Array.prototype.forEach.call(document.querySelectorAll('.tile'), function (t) {
+      t.classList.toggle('picked', isPicked(t.getAttribute('data-piece')));
+    });
+    var n = picks.length;
+    $('pickCount').textContent = n;
+    $('pickWord').textContent = (n === 1 ? 'piece' : 'pieces');
+    $('pickDl').textContent = 'Download ' + (n === 1 ? 'it' : 'them');
+    $('pickbar').classList.toggle('hidden', n === 0);
+    document.body.classList.toggle('has-picks', n > 0);
+    if (lbCurrent) $('lbPick').textContent = isPicked(lbCurrent.id) ? 'Remove from selection' : 'Add to selection';
+  }
+
+  function togglePick(id) {
+    var i = picks.indexOf(id);
+    if (i === -1) picks.push(id); else picks.splice(i, 1);
+    syncPicks();
+  }
+
+  function addMany(ids) {
+    ids.forEach(function (id) { if (!isPicked(id)) picks.push(id); });
+    syncPicks();
+  }
+
+  // One download per file, spaced out so the browser doesn't drop any.
+  // A hidden iframe, not a link: the file downloads without the gallery
+  // navigating away, so the viewer keeps their place and their selection.
+  function downloadOne(id) {
+    var f = document.createElement('iframe');
+    f.style.display = 'none';
+    f.src = DL(id);
+    document.body.appendChild(f);
+    setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 60000);
+  }
+  function downloadMany(ids) {
+    ids.forEach(function (id, i) { setTimeout(function () { downloadOne(id); }, i * 800); });
+  }
+
+  $('pickClear').addEventListener('click', function () { picks = []; syncPicks(); });
+  $('pickDl').addEventListener('click', function () { downloadMany(picks.slice()); });
+  $('lbPick').addEventListener('click', function () { if (lbCurrent) togglePick(lbCurrent.id); });
+  $('dSelectAll').addEventListener('click', function () {
+    var t = THEMES.filter(function (x) { return x.id === currentTheme; })[0];
+    if (t) addMany(t.all.map(function (p) { return p.id; }));
+  });
+
+  /* ---------------- clicks ---------------- */
+  document.addEventListener('click', function (e) {
+    var pickBtn = e.target.closest('.pick');
+    if (pickBtn) {
+      e.stopPropagation();
+      togglePick(pickBtn.closest('.tile').getAttribute('data-piece'));
+      return;
+    }
+
+    var dlBtn = e.target.closest('.dl');
+    if (dlBtn) {
+      e.stopPropagation();
+      downloadOne(dlBtn.closest('.tile').getAttribute('data-piece'));
+      return;
+    }
+
+    var selAll = e.target.closest('[data-selall]');
+    if (selAll) {
+      var parts = selAll.getAttribute('data-selall').split('::');
+      var th = THEMES.filter(function (x) { return x.id === parts[0]; })[0];
+      if (th) {
+        var cat = th.cats.filter(function (c) { return c.name === parts[1]; })[0];
+        if (cat) addMany(cat.pieces.map(function (p) { return p.id; }));
+      }
+      return;
+    }
+
+    var toggle = e.target.closest('.cat-toggle');
+    if (toggle) {
+      var block = toggle.closest('.cat-block');
+      var panel = block.querySelector('.cat-panel');
+      var nowOpen = panel.hasAttribute('hidden');
+      if (nowOpen) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+      block.classList.toggle('open', nowOpen);
+      toggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+      return;
+    }
+
+    var card = e.target.closest('.theme-card');
+    if (card) { openTheme(card.getAttribute('data-theme')); return; }
+
+    var tile = e.target.closest('.tile');
+    if (tile) {
+      var piece = BY_ID[tile.getAttribute('data-piece')];
+      if (piece) openLightbox(piece);
+      return;
+    }
+  });
+
+  $('backBtn').addEventListener('click', function () {
+    $('detail').classList.add('hidden');
+    $('home').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  });
+
+  /* ---------------- lightbox ---------------- */
+  function openLightbox(p) {
+    lbCurrent = p;
+    $('lbPick').textContent = isPicked(p.id) ? 'Remove from selection' : 'Add to selection';
+    $('lbName').textContent = p.label;
+    $('lbTags').innerHTML = [p.theme, p.cat].concat(p.tags).map(function (t) {
+      return '<span>' + esc(t) + '</span>';
+    }).join('');
+    $('lbDl').href = DL(p.id);
+    $('lbStage').innerHTML =
+      '<div class="ph">' + esc(p.label) + '</div>' +
+      '<img alt="" src="' + THUMB(p.id, 1000) + '" onerror="this.style.display=\'none\'" ' +
+      'style="position:absolute;inset:18px;margin:auto;max-width:calc(100% - 36px);max-height:calc(100% - 36px);">';
+    $('lb').classList.remove('hidden');
+  }
+  function closeLightbox() { $('lb').classList.add('hidden'); }
+  $('lbClose').addEventListener('click', closeLightbox);
+  $('lb').addEventListener('click', function (e) { if (e.target === $('lb')) closeLightbox(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLightbox(); });
+
+  paintSchool();
+  syncGate();
+  syncPicks();
+
+  /* ---------------- load the catalogue ---------------- */
+  function showLoadError(message) {
+    $('themeGrid').innerHTML =
+      '<div class="loadmsg"><strong>The gallery could not be loaded.</strong>' +
+      '<span>' + esc(message) + '</span>' +
+      '<span>Please try again shortly, or let YearbookLife know.</span></div>';
+    $('homeCount').textContent = '';
+  }
+
+  $('themeGrid').innerHTML = '<div class="loadmsg"><strong>Loading the artwork\u2026</strong></div>';
+
+  fetch('/api/gallery-list')
+    .then(function (r) {
+      return r.json().then(function (body) { return { ok: r.ok, body: body }; });
+    })
+    .then(function (res) {
+      if (!res.ok || !res.body || !res.body.themes) {
+        showLoadError(res.body && res.body.message ? res.body.message : 'The artwork library did not answer.');
+        return;
+      }
+      THEMES = res.body.themes.map(toTheme);
+      normalise();
+      paintCatalogue();
+    })
+    .catch(function (err) {
+      showLoadError(String(err && err.message ? err.message : err));
+    });
+})();
+</script>
+</body>
+</html>
