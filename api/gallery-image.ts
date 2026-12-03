@@ -25,8 +25,14 @@ const MAX_PROXY_BYTES = 4 * 1024 * 1024;
 // a warm instance is far more often than it needs.
 const ALLOWLIST_TTL_MS = 10 * 60 * 1000;
 
-interface Allowed { ids: Map<string, { name: string; size: number }>; builtAt: number; }
+interface Entry { name: string; size: number; thumbUrl: string; }
+interface Allowed { ids: Map<string, Entry>; builtAt: number; }
 let allowCache: Allowed | null = null;
+
+/** Drive's thumbnail hosts, and nothing else. */
+function isGoogleThumb(url: string): boolean {
+  return /^https:\/\/[a-z0-9-]+\.(googleusercontent|google)\.com\//i.test(String(url));
+}
 
 /**
  * Loads the gallery catalogue and remembers which file IDs it contains.
@@ -46,14 +52,15 @@ async function loadAllowlist(req: VercelRequest): Promise<Allowed> {
   if (!resp.ok) throw new Error(`catalogue unavailable: ${resp.status}`);
 
   const data = await resp.json();
-  const ids = new Map<string, { name: string; size: number }>();
+  const ids = new Map<string, Entry>();
   for (const theme of (data.themes || [])) {
     for (const section of (theme.sections || [])) {
       for (const item of (section.items || [])) {
         if (item && item.id) {
           ids.set(String(item.id), {
             name: String(item.fileName || item.title || 'artwork'),
-            size: Number(item.bytes || 0)
+            size: Number(item.bytes || 0),
+            thumbUrl: String(item.thumbUrl || '')
           });
         }
       }
@@ -94,13 +101,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(404).json({ error: 'not-in-gallery' });
     }
 
-    // Too big to pass through us: send the visitor to Drive for this one.
-    if (entry.size && entry.size > MAX_PROXY_BYTES) {
-      res.setHeader('Cache-Control', 'public, s-maxage=3600');
-      return res.redirect(302, `https://drive.google.com/uc?export=download&id=${id}`);
+    // A TILE: serve Drive's small copy, not the print-resolution original.
+    // The median piece is over 600KB and the largest is 18MB, so a wall of
+    // originals would be hundreds of megabytes to open one category, and the
+    // biggest are too large to pass through a Vercel response at all.
+    let upstream: Response | null = null;
+    if (!wantsDownload && entry.thumbUrl && isGoogleThumb(entry.thumbUrl)) {
+      try {
+        const t = await fetch(entry.thumbUrl);
+        if (t.ok) upstream = t;
+      } catch (e) {
+        // Thumbnail links go stale. Fall through to the original below.
+      }
     }
 
-    const upstream = await fetch(`${DRIVE}/files/${id}?alt=media&key=${encodeURIComponent(key)}`);
+    if (!upstream) {
+      // No small copy to be had. The original is the only option, and if it is
+      // too big to pass through us, Drive serves it directly.
+      if (entry.size && entry.size > MAX_PROXY_BYTES) {
+        res.setHeader('Cache-Control', 'public, s-maxage=3600');
+        return res.redirect(302, `https://drive.google.com/uc?export=download&id=${id}`);
+      }
+      upstream = await fetch(`${DRIVE}/files/${id}?alt=media&key=${encodeURIComponent(key)}`);
+    }
+
     if (!upstream.ok) {
       return res.status(502).json({ error: 'drive-fetch-failed', status: upstream.status });
     }
