@@ -26,6 +26,10 @@
       "use": "@vercel/static"
     },
     {
+      "src": "*.pdf",
+      "use": "@vercel/static"
+    },
+    {
       "src": "api/*.ts",
       "use": "@vercel/node"
     }
@@ -122,6 +126,10 @@
       "src": "/(.*\\.png)",
       "dest": "/$1"
         },
+    {
+      "src": "/(.*\\.pdf)",
+      "dest": "/$1"
+    },
     {
       "src": "/vendor/(.*)",
       "dest": "/vendor/$1"
