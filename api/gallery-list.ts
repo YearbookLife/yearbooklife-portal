@@ -50,6 +50,24 @@ interface DriveFile {
   mimeType: string;
   size?: string;
   modifiedTime?: string;
+  thumbnailLink?: string;
+}
+
+// The artwork is full print resolution: the median piece is over 600KB and the
+// largest background is 18MB. Showing a wall of those as thumbnails would pull
+// 609MB to open Comic Book > Backgrounds alone, which is hopeless on school
+// wi-fi, and the biggest ones are too large to pass through a Vercel response
+// at all. Drive will hand back a small resized copy of any picture, so that is
+// what the tiles use; the full file is only ever fetched on a download.
+const THUMB_SIZE = 800;
+
+/** Re-sizes Drive's thumbnail link, which arrives asking for a tiny s220. */
+function thumbUrlFor(file: DriveFile): string {
+  const link = String(file.thumbnailLink || '');
+  if (!link) return '';
+  // Only ever Google's own thumbnail hosts; gallery-image checks this again.
+  if (!/^https:\/\/[a-z0-9-]+\.(googleusercontent|google)\.com\//i.test(link)) return '';
+  return link.replace(/=s\d+(-c)?$/, '=s' + THUMB_SIZE);
 }
 
 /** Lists everything directly inside one folder, following Drive's paging. */
@@ -60,7 +78,7 @@ async function listFolder(folderId: string, key: string): Promise<DriveFile[]> {
   for (let page = 0; page < 20; page++) {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime)',
+      fields: 'nextPageToken, files(id, name, mimeType, size, modifiedTime, thumbnailLink)',
       pageSize: '1000',
       orderBy: 'name',
       key: key
@@ -171,6 +189,9 @@ async function walkTheme(folderId: string, key: string, trail: string[], depth: 
           // Used by gallery-image to spot files too big to pass through
           // a Vercel response, which get sent to Drive directly instead.
           bytes: Number(f.size || 0),
+          // Drive's own small copy, used for the tile. Empty if Drive did not
+          // offer one, in which case gallery-image falls back to the file.
+          thumbUrl: thumbUrlFor(f),
           // Only images can show a thumbnail; a .pptx template gets a card.
           thumb: isImage(f.mimeType)
         };
