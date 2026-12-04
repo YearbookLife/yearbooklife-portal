@@ -192,8 +192,12 @@ async function walkTheme(folderId: string, key: string, trail: string[], depth: 
           // Drive's own small copy, used for the tile. Empty if Drive did not
           // offer one, in which case gallery-image falls back to the file.
           thumbUrl: thumbUrlFor(f),
-          // Only images can show a thumbnail; a .pptx template gets a card.
-          thumb: isImage(f.mimeType)
+          // Only images can show a thumbnail; a .pptx template gets a card,
+          // unless applyTemplatePreviews finds it a matching preview picture.
+          thumb: isImage(f.mimeType),
+          // Which file's picture to show for this one. Normally itself; for a
+          // template it is the design team's exported preview of that layout.
+          thumbId: f.id
         };
       })
     });
@@ -259,11 +263,82 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const top = await listFolder(ROOT_FOLDER_ID, key);
     const themeFolders = top.filter(e => e.mimeType === FOLDER_MIME);
 
+    /**
+     * A .pptx template cannot be previewed honestly. Google renders it without
+     * the fonts the design team used, substitutes a wider one, and words break
+     * in the middle: YEARBOOK comes out as "YEARBO OK". Nothing can be done
+     * about that from here, because the fonts are not inside the file.
+     *
+     * What CAN be done: the design team exports a picture of each layout from
+     * PowerPoint, where the fonts do exist, and those look right. Good Vibes
+     * and Scrapbook already have them, numbered to match:
+     *
+     *     01_Good_Vibes.pptx   <->  01_Layout_Preview.jpg
+     *
+     * So any template whose name starts with a number is shown using the
+     * preview picture with the same number, when the theme has one. A theme
+     * without them keeps Google's render, which is wrong-looking but still
+     * shows the layout, and the gallery explains why.
+     *
+     * To fix a theme, drop numbered preview pictures into its Previews folder.
+     * No code change is needed.
+     */
+    function leadingNumber(name: string): string {
+      const m = String(name).match(/^(\d{1,3})[_\-. ]/);
+      return m ? String(Number(m[1])) : '';
+    }
+
+    /**
+     * The other naming the design team uses: a combined file holding every
+     * layout at once, previewed by a combined picture.
+     *
+     *     All_20_Editable_Layouts.pptx  <->  All_20_Templates.jpg
+     *
+     * Keyed on the first two words, so All_20 pairs with All_20 and nothing
+     * else. All_25_Backgrounds and All_51_Clip_Art sit in the same folder and
+     * must not be picked up by mistake.
+     */
+    function comboKey(name: string): string {
+      const m = String(name).replace(/\.[A-Za-z0-9]{1,5}$/, '').match(/^(all[_\-. ]\d{1,3})/i);
+      return m ? m[1].toLowerCase().replace(/[_\-. ]/g, '_') : '';
+    }
+
+    function applyTemplatePreviews(sections: Section[]): void {
+      const byNumber = new Map<string, string>();
+      const byCombo = new Map<string, string>();
+      for (const s of sections) {
+        if (!/preview/i.test(s.name)) continue;
+        for (const item of s.items) {
+          if (!item.thumb) continue;            // pictures only
+          const n = leadingNumber(item.fileName);
+          if (n && !byNumber.has(n)) byNumber.set(n, item.id);
+          const c = comboKey(item.fileName);
+          if (c && !byCombo.has(c)) byCombo.set(c, item.id);
+        }
+      }
+      if (!byNumber.size && !byCombo.size) return;
+
+      for (const s of sections) {
+        if (/preview/i.test(s.name)) continue;  // leave the previews themselves alone
+        for (const item of s.items) {
+          if (item.thumb) continue;             // already a picture of itself
+          const n = leadingNumber(item.fileName);
+          const c = comboKey(item.fileName);
+          const match = (n && byNumber.get(n)) || (c && byCombo.get(c)) || undefined;
+          if (match) {
+            item.thumbId = match;
+            item.thumb = true;
+          }
+        }
+      }
+    }
+
     const themes = await Promise.all(themeFolders.map(async (folder) => {
       const entries = await listFolder(folder.id, key);
       const kitFile = entries.find(e => e.name === 'kit_info.txt');
       const kit = kitFile ? parseKitInfo(await readTextFile(kitFile.id, key)) : { words: [], grades: '' };
       const sections = await walkTheme(folder.id, key, [folder.name], 1);
+      applyTemplatePreviews(sections);
       return {
         id: folder.id,
         name: folder.name,
