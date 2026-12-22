@@ -24,33 +24,24 @@
  */
 
 /**
- * Every Lost-type stage across the deal pipelines, taken from HubSpot on
- * 2026-12-22. These are the stages carrying a 0% win probability.
+ * The stage that ends dashboard access.
  *
- * Adding a new Lost stage in HubSpot does NOT add it here. Until it is added,
- * a deal in that stage is still closed off by the Portal Activated check, so
- * nothing is wide open in the meantime — but add the id here when a pipeline
- * gains a stage, so the cutoff goes back to being automatic.
+ * HubSpot has 18 Lost-type stages across the pipelines, and this list was all
+ * 18 to begin with. That was wrong. Checked against live data on 2026-12-22,
+ * 26 deals sat in a Lost stage with Portal Activated still Yes, and 21 of them
+ * had submit dates in 2027 — schools still in production on this season's
+ * book. 18 were in "Lost-Long Term", which records that a school will not
+ * renew NEXT year, not that it has finished with us this year. Closing those
+ * dashboards would have cut off schools mid-season.
+ *
+ * So only the stage that means the customer has actually cancelled is here.
+ * It is the stage the "CANCEL - Active Customer" workflow is built around.
+ *
+ * Before adding a stage, check what is sitting in it. A stage name with
+ * "Lost" in it does not necessarily mean the school has stopped making a book.
  */
 export const LOST_STAGE_IDS: string[] = [
-  '1398240922',  // Primary Lead Pipeline (Instaquote) -> Closed Lost
-  '22481318',    // Traditional PL Pipeline -> Closed Lost (Restored)
-  '25203342',    // Traditional PL Pipeline -> Unqualified (Restored)
-  '31415977',    // Print Order (Renewal) -> Lost Renewal - Price
-  '46447132',    // Print Order (Renewal) -> Lost Renewal - Quality
-  '46463004',    // Print Order (Renewal) -> Lost Renewal - Shipping Delays
-  '46447134',    // Print Order (Renewal) -> Lost Renewal - Software
-  '46447135',    // Print Order (Renewal) -> Lost Renewal - Other
-  '157344077',   // Print Order (Renewal) -> Lost / Cancel ACTIVE Customer
-  '46459176',    // Print Order (Renewal) -> Lost-Long Term
-  '44074363',    // Band Book Lead -> Closed Lost
-  '45448775',    // Military Book Lead -> Closed Lost
-  '48122475',    // Media Guide Lead -> Closed Lost
-  '48119575',    // Dance/Cheer Lead -> Closed Lost
-  '48130884',    // Church Directory Lead -> Closed Lost
-  '80746886',    // Doggy Day Care Lead -> Closed lost
-  '31898752',    // FC Yearbook Pipeline -> Closed lost
-  '1475052341'   // Pixel Yearbooks -> Closed Lost
+  '157344077'    // Print Order (Renewal) -> Lost / Cancel ACTIVE Customer
 ];
 
 /** Portal Activated is a HubSpot checkbox, so it arrives as a string. */
