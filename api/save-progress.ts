@@ -1,4 +1,9 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import {
+  dealAccessBlocked,
+  DEAL_ACCESS_PROPERTIES,
+  DEAL_ACCESS_DENIED_MESSAGE
+} from '../lib/deal-access';
 
 // Saves the customer's self-reported book progress to their HubSpot deal.
 // Called instantly when they click a progress pill on the dashboard.
@@ -118,6 +123,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const allowed = await ownsDeal(email, dealId, token);
     if (!allowed) {
       return res.status(403).json({ error: 'This dashboard is not associated with your account.' });
+    }
+
+    // ---- is this school still a customer? ------------------------------
+    // Owning the deal is not enough. Without this, a school that had gone Lost
+    // could still write progress back onto its deal from a bookmarked tab,
+    // which would also put it back on the reports Support works from.
+    const accessResp = await hs(`/crm/v3/objects/deals/${dealId}?properties=${DEAL_ACCESS_PROPERTIES}`, token);
+    if (!accessResp.ok) {
+      return res.status(502).json({ error: 'Could not check this dashboard right now. Please try again.' });
+    }
+    const blockedReason = dealAccessBlocked((await accessResp.json()).properties);
+    if (blockedReason) {
+      console.log(`save-progress: refused deal ${dealId} for ${email} — ${blockedReason}`);
+      return res.status(403).json({ error: DEAL_ACCESS_DENIED_MESSAGE });
     }
 
     // ---- safe to write -------------------------------------------------

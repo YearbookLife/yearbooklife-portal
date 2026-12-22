@@ -1,4 +1,9 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import {
+  dealAccessBlocked,
+  DEAL_ACCESS_PROPERTIES,
+  DEAL_ACCESS_DENIED_MESSAGE
+} from '../lib/deal-access';
 
 /**
  * DEAL DATA FOR THE DASHBOARD
@@ -142,7 +147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // ---- 3. Safe to return the data -----------------------------------
     const dealResponse = await hs(
-      `/crm/v3/objects/deals/${dealId}?properties=dealname,plan_choice,submit_date,cover_due_date,final___of_books,final___of_pages,final_binding_type,book_size,paper_weight,delivery_est_,final_base_price_per_book,multi_year_term,contract_shipping,books_shipping_address,books_shipping_address_2,books_shipping_city,books_shipping_state,books_shipping_zip,optional_item_1,optional_item_1_price,optional_item_2,optional_item_2_price,optional_item_3,optional_item_3_price,invoiceurl,canva_google_drive,canva_submission_form_link,canvacoverdimensions,cover_width,cover_height,cover_gap,urgent_portal_message,portal_message_title,portal_message_type,final_review_completed,book_progress,book_progress_completed`,
+      `/crm/v3/objects/deals/${dealId}?properties=${DEAL_ACCESS_PROPERTIES},dealname,plan_choice,submit_date,cover_due_date,final___of_books,final___of_pages,final_binding_type,book_size,paper_weight,delivery_est_,final_base_price_per_book,multi_year_term,contract_shipping,books_shipping_address,books_shipping_address_2,books_shipping_city,books_shipping_state,books_shipping_zip,optional_item_1,optional_item_1_price,optional_item_2,optional_item_2_price,optional_item_3,optional_item_3_price,invoiceurl,canva_google_drive,canva_submission_form_link,canvacoverdimensions,cover_width,cover_height,cover_gap,urgent_portal_message,portal_message_title,portal_message_type,final_review_completed,book_progress,book_progress_completed`,
       accessToken
     );
 
@@ -154,6 +159,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const dealData = await dealResponse.json();
     const properties = dealData.properties || {};
+
+    // ---- 2b. Is this school still a customer? -------------------------
+    // Checked here rather than in ownsDeal so it costs no extra request: the
+    // stage and the activation flag came back with the data above. A school
+    // that has gone Lost, or whose Portal Activated has been switched off,
+    // is refused even when the caller is a genuine Admin on the deal.
+    const blockedReason = dealAccessBlocked(properties);
+    if (blockedReason) {
+      console.log(`hubspot-deal: refused deal ${dealId} for ${email} — ${blockedReason}`);
+      return res.status(403).json({ error: DEAL_ACCESS_DENIED_MESSAGE });
+    }
 
     const customerData = {
       dealId: dealId,
