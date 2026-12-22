@@ -102,6 +102,15 @@
       ]
     },
     {
+      "src": "/api/cron-lost-deactivate",
+      "dest": "/api/cron-lost-deactivate.ts",
+      "methods": [
+        "GET",
+        "POST",
+        "OPTIONS"
+      ]
+    },
+    {
       "src": "/api/save-progress",
       "dest": "/api/save-progress.ts",
       "methods": [
@@ -255,6 +264,10 @@
     {
       "path": "/api/pp-cron",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron-lost-deactivate",
+      "schedule": "0 7 * * *"
     }
   ]
 }

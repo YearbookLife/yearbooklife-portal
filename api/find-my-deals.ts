@@ -1,4 +1,5 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import { dealAccessBlocked, DEAL_ACCESS_PROPERTIES } from '../lib/deal-access';
 
 const HS = 'https://api.hubapi.com';
 
@@ -14,11 +15,6 @@ async function hs(path: string, token: string, options: any = {}) {
   return resp;
 }
 
-// Portal is "on" if the field is Yes / true (HubSpot stores this dropdown as "true")
-function isActivated(raw: any): boolean {
-  const v = String(raw || '').trim().toLowerCase();
-  return v === 'true' || v === 'yes';
-}
 
 // Is this contact tagged as the "Admin"?
 // IMPORTANT: HubSpot's "Yearbook Title" is a multi-select field whose stored
@@ -142,15 +138,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (!dealId || seenDealIds.has(String(dealId))) continue;
         seenDealIds.add(String(dealId));
 
-        const dealResp = await hs(`/crm/v3/objects/deals/${dealId}?properties=dealname,portal_activated`, token);
+        const dealResp = await hs(`/crm/v3/objects/deals/${dealId}?properties=${DEAL_ACCESS_PROPERTIES},dealname`, token);
         if (!dealResp.ok) continue;
 
         const deal = await dealResp.json();
         const props = deal.properties || {};
-        const activated = isActivated(props.portal_activated);
-        debug.steps.push({ step: 'deal_check', dealId, dealName: props.dealname, portal_activated_raw: props.portal_activated, activated });
 
-        if (activated) {
+        // Same test the dashboard itself applies, so a school cannot be missing
+        // from this list but still reachable by its direct link, or the reverse.
+        // This used to look only at Portal Activated, which left a school that
+        // had gone Lost sitting in the picker until someone unticked the flag.
+        const blockedReason = dealAccessBlocked(props);
+        debug.steps.push({ step: 'deal_check', dealId, dealName: props.dealname, dealstage_raw: props.dealstage, portal_activated_raw: props.portal_activated, blockedReason: blockedReason });
+
+        if (!blockedReason) {
           activeDeals.push({ dealId: String(dealId), dealName: props.dealname || 'Your Yearbook' });
         }
       }
