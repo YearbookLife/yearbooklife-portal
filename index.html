@@ -1112,6 +1112,54 @@
             <div class="quick-link-desc">Step-by-step submission guide</div>
           </a>
         </div>
+
+        <!-- Dashboard access. Only the contracted Admin sees this block; it is
+             shown by renderContributors() once the dashboard knows the role,
+             and stays hidden for contributors and for anyone else. -->
+        <div id="contributorSection" style="display: none;">
+          <h2 class="section-title">Dashboard Access</h2>
+          <p style="margin-bottom: 20px; color: #475569; line-height: 1.7;">
+            You can share this dashboard with a co-admin or your principal, if they are already
+            listed on your account with us. They will be able to see and change everything you can,
+            including your order specifications.
+          </p>
+
+          <div class="success-message" id="contributorMessage" style="display: none;"></div>
+
+          <div id="contributorActive" style="margin-bottom: 24px;"></div>
+
+          <div id="contributorInviteBox">
+            <div class="form-group">
+              <label for="contributorPick">Who would you like to give access to?</label>
+              <select id="contributorPick" onchange="updateContributorButton()">
+                <option value="">Select a person...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                <input type="checkbox" id="contributorAuthorised" style="width: auto; cursor: pointer; margin-top: 3px;"
+                       onchange="updateContributorButton()">
+                <span style="font-size: 14px; color: #475569; line-height: 1.6;">
+                  I authorise this person to access our yearbook dashboard on behalf of our school.
+                  I understand they will be able to view our order details and pricing, request
+                  specification changes, and contact YearbookLife about our book, and that I am
+                  responsible for removing their access when they no longer need it.
+                </span>
+              </label>
+            </div>
+
+            <button type="button" class="btn" id="contributorInviteBtn" disabled
+                    style="opacity: 0.5; cursor: not-allowed;" onclick="inviteContributor()">
+              Send invitation
+            </button>
+          </div>
+
+          <p id="contributorNobody" style="display: none; color: #475569; line-height: 1.7;">
+            There is nobody else set up on your account yet. If you would like someone added,
+            please call us on <strong>888-680-0143</strong> and we will get them on there for you.
+          </p>
+        </div>
       </div>
 
       <!-- Request Spec Change Tab -->
@@ -2193,6 +2241,10 @@
           }
         }
         
+        // Who else can reach this dashboard. Admin-only; the function hides
+        // the whole block for anyone else.
+        renderContributors();
+
         const customerHomeCard = document.getElementById('customerHomeCard');
         if (customerHomeCard) customerHomeCard.href = config.customerPage;
         
@@ -2554,6 +2606,184 @@
 
     // Central check: decides whether the Submit button is enabled.
     // Requires first + last name always, plus the per-type rule.
+    /* ---------- Dashboard Access (contributors) ----------
+       An admin sharing their dashboard with a co-admin or principal who is
+       already on the account in HubSpot. The admin picks from a list rather
+       than typing an address, so an invitation can never be aimed at somebody
+       who is not already a contact on their deal. Contributors never see this
+       block: only the contracted admin manages who else gets in. */
+
+    async function contributorsCall(action, extra) {
+      const payload = Object.assign({ action: action, dealId: customerData.dealId }, extra || {});
+      const resp = await fetch('/api/contributors', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload)
+      });
+      let data = {};
+      try { data = await resp.json(); } catch (e) { data = {}; }
+      if (!resp.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      return data;
+    }
+
+    function showContributorMessage(text, isError) {
+      const el = document.getElementById('contributorMessage');
+      if (!el) return;
+      el.textContent = text;
+      el.style.display = 'block';
+      el.style.background = isError ? '#fee2e2' : '#dcfce7';
+      el.style.color = isError ? '#991b1b' : '#166534';
+      el.style.borderLeft = '4px solid ' + (isError ? '#ef4444' : '#22c55e');
+      el.style.padding = '14px 16px';
+      el.style.borderRadius = '8px';
+      el.style.lineHeight = '1.6';
+    }
+
+    function updateContributorButton() {
+      const pick = document.getElementById('contributorPick');
+      const tick = document.getElementById('contributorAuthorised');
+      const btn = document.getElementById('contributorInviteBtn');
+      if (!pick || !tick || !btn) return;
+      const ready = !!pick.value && tick.checked;
+      btn.disabled = !ready;
+      btn.style.opacity = ready ? '1' : '0.5';
+      btn.style.cursor = ready ? 'pointer' : 'not-allowed';
+    }
+
+    /* Built with DOM nodes and textContent rather than innerHTML: these names
+       come from HubSpot, and a stray angle bracket in one should never be able
+       to become markup on this page. */
+    function renderContributorList(active) {
+      const wrap = document.getElementById('contributorActive');
+      if (!wrap) return;
+      wrap.textContent = '';
+      if (!active || active.length === 0) return;
+
+      const heading = document.createElement('h3');
+      heading.textContent = 'People with access';
+      heading.style.cssText = 'font-size:16px;color:#1e293b;margin:0 0 12px;';
+      wrap.appendChild(heading);
+
+      active.forEach(function (person) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;' +
+          'gap:16px;padding:12px 16px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;';
+
+        const who = document.createElement('div');
+        const name = document.createElement('div');
+        name.textContent = person.name || person.email;
+        name.style.cssText = 'font-weight:600;color:#1e293b;';
+        const mail = document.createElement('div');
+        mail.textContent = person.email;
+        mail.style.cssText = 'font-size:13px;color:#64748b;';
+        who.appendChild(name);
+        who.appendChild(mail);
+
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Remove access';
+        remove.style.cssText = 'background:none;border:1px solid #cbd5e1;color:#475569;' +
+          'padding:8px 14px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap;';
+        remove.onclick = function () { removeContributor(person.email, person.name || person.email); };
+
+        row.appendChild(who);
+        row.appendChild(remove);
+        wrap.appendChild(row);
+      });
+    }
+
+    async function renderContributors() {
+      const box = document.getElementById('contributorSection');
+      if (!box) return;
+
+      // Contributors can use the dashboard but not hand out access to it.
+      if (customerData.role !== 'admin') {
+        box.style.display = 'none';
+        return;
+      }
+      box.style.display = 'block';
+
+      try {
+        const data = await contributorsCall('list');
+        renderContributorList(data.active || []);
+
+        const pick = document.getElementById('contributorPick');
+        const inviteBox = document.getElementById('contributorInviteBox');
+        const nobody = document.getElementById('contributorNobody');
+        const eligible = data.eligible || [];
+
+        if (pick) {
+          pick.textContent = '';
+          const first = document.createElement('option');
+          first.value = '';
+          first.textContent = 'Select a person...';
+          pick.appendChild(first);
+          eligible.forEach(function (p) {
+            const opt = document.createElement('option');
+            opt.value = p.email;
+            opt.textContent = p.name + ' (' + p.email + ')';
+            pick.appendChild(opt);
+          });
+        }
+
+        // Nobody left to invite: this is where the "call us" message lives.
+        const none = eligible.length === 0;
+        if (inviteBox) inviteBox.style.display = none ? 'none' : 'block';
+        if (nobody) nobody.style.display = none ? 'block' : 'none';
+
+        updateContributorButton();
+      } catch (e) {
+        showContributorMessage(e.message || 'Could not load who has access.', true);
+      }
+    }
+
+    async function inviteContributor() {
+      const pick = document.getElementById('contributorPick');
+      const tick = document.getElementById('contributorAuthorised');
+      const btn = document.getElementById('contributorInviteBtn');
+      if (!pick || !pick.value || !tick || !tick.checked) return;
+
+      btn.disabled = true;
+      btn.style.opacity = '0.5';
+      btn.textContent = 'Sending...';
+
+      try {
+        const data = await contributorsCall('invite', { email: pick.value, authorised: true });
+        const who = data.name || pick.value;
+
+        if (data.warning) {
+          showContributorMessage(data.warning, true);
+        } else if (data.hadLoginAlready) {
+          showContributorMessage(
+            who + ' now has access. They already have a YearbookLife login, so they can sign in ' +
+            'as usual and this school will be waiting for them.', false);
+        } else {
+          showContributorMessage(
+            who + ' has been sent an invitation to set up their login. It should arrive within a ' +
+            'few minutes \u2014 ask them to check their spam folder too.', false);
+        }
+
+        tick.checked = false;
+        await renderContributors();
+      } catch (e) {
+        showContributorMessage(e.message || 'Could not send that invitation.', true);
+      } finally {
+        btn.textContent = 'Send invitation';
+        updateContributorButton();
+      }
+    }
+
+    async function removeContributor(email, name) {
+      if (!confirm('Remove dashboard access for ' + name + '?')) return;
+      try {
+        await contributorsCall('remove', { email: email });
+        showContributorMessage(name + ' no longer has access to this dashboard.', false);
+        await renderContributors();
+      } catch (e) {
+        showContributorMessage(e.message || 'Could not remove that person.', true);
+      }
+    }
+
     function updateSpecSubmitState() {
       const submitBtn = document.getElementById('submitSpecBtn');
       if (!submitBtn) return;
