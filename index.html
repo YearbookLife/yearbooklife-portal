@@ -1119,9 +1119,15 @@
         <div id="contributorSection" style="display: none;">
           <h2 class="section-title">Dashboard Access</h2>
           <p style="margin-bottom: 20px; color: #475569; line-height: 1.7;">
-            You can share this dashboard with a co-admin or your principal, if they are already
-            listed on your account with us. They will be able to see and change everything you can,
-            including your order specifications.
+            You can share your YearbookLife Dashboard with a co-admin or your principal, if they are
+            already listed on your YearbookLife account. They will have full access to this dashboard
+            and all of its functions, including changing your order specifications.
+          </p>
+
+          <p style="margin-bottom: 20px; color: #475569; line-height: 1.7;">
+            Once you send the invitation, let them know to look out for an email from
+            <strong>Dashboard@yearbooklife.com</strong> so they can activate their account. It may
+            land in their spam or junk folder.
           </p>
 
           <div class="success-message" id="contributorMessage" style="display: none;"></div>
@@ -1141,10 +1147,10 @@
                 <input type="checkbox" id="contributorAuthorised" style="width: auto; cursor: pointer; margin-top: 3px;"
                        onchange="updateContributorButton()">
                 <span style="font-size: 14px; color: #475569; line-height: 1.6;">
-                  I authorise this person to access our yearbook dashboard on behalf of our school.
-                  I understand they will be able to view our order details and pricing, request
-                  specification changes, and contact YearbookLife about our book, and that I am
-                  responsible for removing their access when they no longer need it.
+                  I authorize this person to access our YearbookLife Dashboard on behalf of our
+                  school. I understand they will have full access to it and all of its functions,
+                  including our order details, pricing and specifications, and that I am responsible
+                  for removing their access when they no longer need it.
                 </span>
               </label>
             </div>
@@ -1156,8 +1162,8 @@
           </div>
 
           <p id="contributorNobody" style="display: none; color: #475569; line-height: 1.7;">
-            There is nobody else set up on your account yet. If you would like someone added,
-            please call us on <strong>888-680-0143</strong> and we will get them on there for you.
+            There is nobody else set up on your YearbookLife account yet. If you would like someone added,
+            please call us at <strong>888-680-0143</strong> and we will get them added for you.
           </p>
         </div>
       </div>
@@ -2748,7 +2754,7 @@
       btn.textContent = 'Sending...';
 
       try {
-        const data = await contributorsCall('invite', { email: pick.value, authorised: true });
+        const data = await contributorsCall('invite', { email: pick.value, authorized: true });
         const who = data.name || pick.value;
 
         if (data.warning) {
@@ -2759,8 +2765,9 @@
             'as usual and this school will be waiting for them.', false);
         } else {
           showContributorMessage(
-            who + ' has been sent an invitation to set up their login. It should arrive within a ' +
-            'few minutes \u2014 ask them to check their spam folder too.', false);
+            who + ' has been sent an invitation. Tell them to look for an email from ' +
+            'Dashboard@yearbooklife.com to activate their account \u2014 it should arrive within a ' +
+            'few minutes, and may land in their spam folder.', false);
         }
 
         tick.checked = false;
