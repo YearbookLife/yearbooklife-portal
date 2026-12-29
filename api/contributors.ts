@@ -80,7 +80,7 @@ async function emailExistingUser(
         'You already have a YearbookLife dashboard login, so there is nothing to set up. ' +
         'Sign in as usual and ' + schoolName + ' will be there waiting for you.\n\n' +
         'https://yearbooklife-portal.vercel.app/login\n\n' +
-        'If you were not expecting this, call us on 888-680-0143.\n'
+        'If you were not expecting this, call us at 888-680-0143.\n'
     });
   } catch (e) {
     // Never fail the request over the notification; access is already granted.
@@ -167,17 +167,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'invite') {
       const target = String(body.email || '').trim().toLowerCase();
 
-      // The authorisation tick is not decoration: it is the Admin taking
+      // The authorization tick is not decoration: it is the Admin taking
       // responsibility for what this person will be able to see and change.
-      if (body.authorised !== true) {
-        return res.status(400).json({ error: 'Please tick the box to confirm you authorise this person.' });
+      if (body.authorized !== true) {
+        return res.status(400).json({ error: 'Please tick the box to confirm you authorize this person.' });
       }
 
       const contact = contacts.find(c => c.email === target);
       if (!contact || !isContributorEligible(contact.yearbookTitle)) {
         return res.status(400).json({
           error: 'That person is not listed on this account. If you need them added, ' +
-                 'please call us on 888-680-0143.'
+                 'please call us at 888-680-0143.'
         });
       }
 
@@ -229,7 +229,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(200).json({
             ok: true,
             name,
-            warning: 'Access was granted, but the email did not go out. Please call us on 888-680-0143.'
+            warning: 'Access was granted, but the email did not go out. Please call us at 888-680-0143.'
           });
         }
       }
