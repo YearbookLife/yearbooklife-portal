@@ -1,5 +1,12 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
+import {
+  emailFromAccessToken,
+  dealRole,
+  dealAccessBlocked,
+  DEAL_ACCESS_PROPERTIES,
+  DEAL_ACCESS_DENIED_MESSAGE
+} from '../lib/deal-access';
 
 /**
  * MINT A PORTRAITPOP OPEN PASS
@@ -53,65 +60,6 @@ function verifyPass(pass: any, secret: string, expectedType: 'open' | 'session')
   }
 }
 
-/** Confirms the caller is signed into the portal. Returns their email, or null. */
-async function emailFromSupabaseToken(accessToken: string): Promise<string | null> {
-  try {
-    const url = process.env.SUPABASE_URL;
-    const anon = process.env.SUPABASE_ANON_KEY;
-    if (!url || !anon || !accessToken) return null;
-    const resp = await fetch(url + '/auth/v1/user', {
-      headers: { 'apikey': anon, 'Authorization': 'Bearer ' + accessToken }
-    });
-    if (!resp.ok) return null;
-    const user = await resp.json();
-    const email = user && user.email ? String(user.email).trim().toLowerCase() : '';
-    return email || null;
-  } catch (e) {
-    return null;
-  }
-}
-
-/** "P-yb" is the internal HubSpot value for the "Admin" label. */
-function isAdminTag(yearbookTitle: any): boolean {
-  const tags = String(yearbookTitle || '').split(/[,;]/).map(t => t.trim().toLowerCase());
-  return tags.indexOf('p-yb') !== -1;
-}
-
-/**
- * Is this email the Admin contact on this deal?
- *
- * The deal id comes from the dashboard, so it is checked rather than trusted:
- * without this someone could record their PortraitPop use against another
- * school. Failing this check only drops the usage record - it never stops the
- * tool opening, which is why the result is optional rather than an error.
- */
-async function ownsDeal(email: string, dealId: string): Promise<boolean> {
-  try {
-    const token = process.env.HUBSPOT_ACCESS_TOKEN;
-    if (!token || !/^\d+$/.test(dealId)) return false;
-    const hs = (path: string) => fetch('https://api.hubapi.com' + path, {
-      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' }
-    });
-
-    const assoc = await hs(`/crm/v3/objects/deals/${dealId}/associations/contacts`);
-    if (!assoc.ok) return false;
-    const refs = (await assoc.json()).results || [];
-
-    for (const ref of refs) {
-      const contactId = ref.toObjectId || ref.id;
-      if (!contactId) continue;
-      const c = await hs(`/crm/v3/objects/contacts/${contactId}?properties=email,yearbook_title`);
-      if (!c.ok) continue;
-      const props = (await c.json()).properties || {};
-      if (String(props.email || '').trim().toLowerCase() !== email) continue;
-      if (isAdminTag(props.yearbook_title)) return true;
-    }
-    return false;
-  } catch (e) {
-    return false;
-  }
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
@@ -130,18 +78,42 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body: any = req.body || {};
     const accessToken = String(body.accessToken || '');
 
-    const email = await emailFromSupabaseToken(accessToken);
+    const email = await emailFromAccessToken(accessToken);
     if (!email) {
       return res.status(401).json({ ok: false, error: 'Please log in to your dashboard first.' });
     }
 
-    // Which school's dashboard they opened it from, so use can be reported per
-    // school. Verified against their own account; dropped quietly if it does not
-    // check out, because reporting is never a reason to refuse the tool.
+    // The school this was opened from. This used to be optional and used only
+    // for reporting — any signed-in person got a pass whether or not they had a
+    // live deal, which meant a cancelled school kept PortraitPop after its
+    // dashboard had closed. The tool now belongs to a school, not to a login.
+    const token = process.env.HUBSPOT_ACCESS_TOKEN;
     const claimed = String(body.dealId || '').trim();
-    const deal = (claimed && await ownsDeal(email, claimed)) ? claimed : undefined;
 
-    const pass = signPass({ typ: 'open', email: email, exp: Date.now() + OPEN_PASS_MS, deal: deal }, secret);
+    if (!token || !/^\d+$/.test(claimed)) {
+      return res.status(400).json({ ok: false, error: 'Please open PortraitPop from your dashboard.' });
+    }
+
+    const dealResp = await fetch(
+      `https://api.hubapi.com/crm/v3/objects/deals/${claimed}?properties=${DEAL_ACCESS_PROPERTIES}`,
+      { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } }
+    );
+    if (!dealResp.ok) {
+      return res.status(502).json({ ok: false, error: 'Could not open the tool. Please try again.' });
+    }
+
+    const blocked = dealAccessBlocked((await dealResp.json()).properties);
+    if (blocked) {
+      console.log(`portraitpop-pass: refused deal ${claimed} for ${email} — ${blocked}`);
+      return res.status(403).json({ ok: false, error: DEAL_ACCESS_DENIED_MESSAGE });
+    }
+
+    // Admin or invited contributor; anyone else is not working on this book.
+    if (await dealRole(email, claimed, token) === null) {
+      return res.status(403).json({ ok: false, error: 'This dashboard is not associated with your account.' });
+    }
+
+    const pass = signPass({ typ: 'open', email: email, exp: Date.now() + OPEN_PASS_MS, deal: claimed }, secret);
     return res.status(200).json({ ok: true, pass: pass });
 
   } catch (error) {

@@ -119,6 +119,14 @@
       ]
     },
     {
+      "src": "/api/contributors",
+      "dest": "/api/contributors.ts",
+      "methods": [
+        "POST",
+        "OPTIONS"
+      ]
+    },
+    {
       "src": "/api/knowledge-base",
       "dest": "/api/knowledge-base.ts",
       "methods": [

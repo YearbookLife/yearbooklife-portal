@@ -1,4 +1,5 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import { callerEmail, isAdmin, isActivatedPortal } from '../lib/deal-access';
 
 const HS = 'https://api.hubapi.com';
 
@@ -11,46 +12,6 @@ async function hs(path: string, token: string, options: any = {}) {
       ...(options.headers || {})
     }
   });
-}
-
-// Reuse the same matching rules as find-my-deals
-function isActivatedPortal(raw: any): boolean {
-  const v = String(raw || '').trim().toLowerCase();
-  return v === 'true' || v === 'yes';
-}
-function isAdmin(yearbookTitle: any): boolean {
-  const tags = String(yearbookTitle || '').split(/[,;]/).map(t => t.trim().toLowerCase());
-  return tags.indexOf('p-yb') !== -1; // "P-yb" is the internal value for the "Admin" label
-}
-
-/** Pulls the caller's Supabase access token out of the Authorization header. */
-function bearerToken(req: VercelRequest): string {
-  const h = String(req.headers.authorization || '');
-  return h.toLowerCase().indexOf('bearer ') === 0 ? h.slice(7).trim() : '';
-}
-
-/**
- * Confirms the caller is signed into the portal. Returns their verified
- * email, or null. Fails closed.
- */
-async function callerEmail(req: VercelRequest): Promise<string | null> {
-  try {
-    const url = process.env.SUPABASE_URL;
-    const anon = process.env.SUPABASE_ANON_KEY;
-    const accessToken = bearerToken(req);
-    if (!url || !anon || !accessToken) return null;
-
-    const resp = await fetch(url + '/auth/v1/user', {
-      headers: { 'apikey': anon, 'Authorization': 'Bearer ' + accessToken }
-    });
-    if (!resp.ok) return null;
-
-    const user = await resp.json();
-    const e = user && user.email ? String(user.email).trim().toLowerCase() : '';
-    return e || null;
-  } catch (e) {
-    return null;
-  }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
