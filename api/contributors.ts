@@ -213,9 +213,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         invited_by_email: me
       });
 
-      if (!recorded) {
+      // Already there — two clicks, or two admins at once. Not an error: the
+      // person has the access the admin was asking for.
+      if (!recorded.ok && recorded.code === 'duplicate') {
+        return res.status(200).json({ ok: true, name, alreadyHadAccess: true });
+      }
+
+      if (!recorded.ok) {
+        // Runtime logs do not come back for this project, so the reason has to
+        // travel in the response or it is lost. Short code only, no internals.
+        console.error(`contributors: could not record ${target} on ${dealId} — ${recorded.code}`);
         return res.status(502).json({
-          error: 'Could not save that just now. Please try again in a minute.'
+          error: 'Could not save that just now. Please try again in a minute.',
+          code: recorded.code
         });
       }
 
