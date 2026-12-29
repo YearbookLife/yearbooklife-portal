@@ -245,7 +245,28 @@ export async function listContributorRows(dealId: string): Promise<ContributorRo
   }
 }
 
-export async function addContributorRow(row: ContributorRow): Promise<boolean> {
+/**
+ * The outcome of a write, with enough detail to tell the customer something
+ * useful. Vercel runtime logs do not come back for this project, so
+ * console.error goes nowhere — anything we want to be able to diagnose has to
+ * travel back in the response.
+ */
+export interface WriteResult {
+  ok: boolean;
+  /** 'duplicate' when the row is already there; otherwise a short code. */
+  code?: string;
+}
+
+/** Postgres/PostgREST codes worth telling apart. */
+function codeFromSupabase(status: number, body: string): string {
+  const b = (body || '').toLowerCase();
+  if (status === 409 || b.includes('duplicate key') || b.includes('23505')) return 'duplicate';
+  if (b.includes('pgrst205') || b.includes('schema cache')) return 'table-missing';
+  if (b.includes('permission denied') || status === 401 || status === 403) return 'permission';
+  return 'db-' + status;
+}
+
+export async function addContributorRow(row: ContributorRow): Promise<WriteResult> {
   try {
     const resp = await sb(CONTRIBUTORS_TABLE, {
       method: 'POST',
@@ -257,16 +278,25 @@ export async function addContributorRow(row: ContributorRow): Promise<boolean> {
         invited_by_email: row.invited_by_email.toLowerCase()
       })
     });
-    return !!resp && resp.ok;
+
+    if (!resp) return { ok: false, code: 'not-configured' };
+    if (resp.ok) return { ok: true };
+
+    const body = await resp.text();
+    const code = codeFromSupabase(resp.status, body);
+    console.error('addContributorRow failed', resp.status, code, body.slice(0, 300));
+    return { ok: false, code };
   } catch (e) {
-    console.error('addContributorRow failed', e);
-    return false;
+    console.error('addContributorRow threw', e);
+    return { ok: false, code: 'unreachable' };
   }
 }
 
 export async function revokeContributorRow(
   dealId: string, contributorEmail: string, revokedBy: string
 ): Promise<boolean> {
+  // Revoking is forgiving: a PATCH that matches nothing still reports ok, and
+  // the caller has already checked the person currently has access.
   try {
     const resp = await sb(
       `${CONTRIBUTORS_TABLE}?deal_id=eq.${encodeURIComponent(dealId)}` +

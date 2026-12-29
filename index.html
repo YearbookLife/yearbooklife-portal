@@ -2628,7 +2628,14 @@
       });
       let data = {};
       try { data = await resp.json(); } catch (e) { data = {}; }
-      if (!resp.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      if (!resp.ok) {
+        // Vercel returns no runtime logs for this project, so a short code is
+        // shown on screen and the customer can read it out to us. Same idea as
+        // the reference codes on the "link didn't work" page.
+        var msg = data.error || 'Something went wrong. Please try again.';
+        if (data.code) msg += ' (code: ' + data.code + ')';
+        throw new Error(msg);
+      }
       return data;
     }
 
