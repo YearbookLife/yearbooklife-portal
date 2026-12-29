@@ -60,3 +60,11 @@ create unique index if not exists dashboard_contributors_one_active_idx
   where revoked_at is null;
 
 alter table dashboard_contributors enable row level security;
+
+-- The portal talks to Supabase as the service role. Without these grants the
+-- very first invite fails with "permission denied" and nothing is saved — which
+-- is exactly what happened on 29 Dec 2026, because creating the table does not
+-- grant anything by itself. The sequence grant is needed too: the id column
+-- uses a hidden counter, and inserting a row has to be able to read it.
+grant all on table dashboard_contributors to service_role;
+grant usage, select on all sequences in schema public to service_role;

@@ -2739,10 +2739,22 @@
           });
         }
 
-        // Nobody left to invite: this is where the "call us" message lives.
+        // Nobody left to invite. Two quite different reasons for that, and
+        // telling an admin "nobody is set up on your account" right under a
+        // list of people who have access reads as a bug.
+        const active = data.active || [];
         const none = eligible.length === 0;
         if (inviteBox) inviteBox.style.display = none ? 'none' : 'block';
-        if (nobody) nobody.style.display = none ? 'block' : 'none';
+        if (nobody) {
+          nobody.style.display = none ? 'block' : 'none';
+          nobody.innerHTML = active.length > 0
+            ? 'Everyone on your YearbookLife account who can be given access already has it. ' +
+              'If you would like someone else added, please call us at <strong>888-680-0143</strong> ' +
+              'and we will get them added for you.'
+            : 'There is nobody else set up on your YearbookLife account yet. If you would like ' +
+              'someone added, please call us at <strong>888-680-0143</strong> and we will get ' +
+              'them added for you.';
+        }
 
         updateContributorButton();
       } catch (e) {
