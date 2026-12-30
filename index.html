@@ -2776,6 +2776,11 @@
         const data = await contributorsCall('invite', { email: pick.value, authorized: true });
         const who = data.name || pick.value;
 
+        // Analytics: count Dashboard Access invitations (no names or emails sent)
+        trackEvent('dashboard_access', {
+          action: data.warning ? 'invite_warning' : (data.hadLoginAlready ? 'invite_existing_login' : 'invite_sent')
+        });
+
         if (data.warning) {
           showContributorMessage(data.warning, true);
         } else if (data.hadLoginAlready) {
@@ -2792,6 +2797,7 @@
         tick.checked = false;
         await renderContributors();
       } catch (e) {
+        trackEvent('dashboard_access', { action: 'invite_failed' });
         showContributorMessage(e.message || 'Could not send that invitation.', true);
       } finally {
         btn.textContent = 'Send invitation';
@@ -2803,9 +2809,11 @@
       if (!confirm('Remove dashboard access for ' + name + '?')) return;
       try {
         await contributorsCall('remove', { email: email });
+        trackEvent('dashboard_access', { action: 'removed' });
         showContributorMessage(name + ' no longer has access to this dashboard.', false);
         await renderContributors();
       } catch (e) {
+        trackEvent('dashboard_access', { action: 'remove_failed' });
         showContributorMessage(e.message || 'Could not remove that person.', true);
       }
     }
