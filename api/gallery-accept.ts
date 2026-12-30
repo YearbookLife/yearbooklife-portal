@@ -1,4 +1,5 @@
 import { VercelRequest, VercelResponse } from '@vercel/node';
+import nodemailer from 'nodemailer';
 
 // Records that somebody accepted the proprietary-use agreement before being
 // let into the Exclusive Art Gallery.
@@ -19,6 +20,69 @@ import { VercelRequest, VercelResponse } from '@vercel/node';
 // the part that actually matters.
 
 const TABLE = 'gallery_agreements';
+
+const ALERT_TO = 'heather@yearbooklife.com, production@yearbooklife.com';
+
+/**
+ * Tell staff about an acceptance that could not be saved.
+ *
+ * This endpoint lets the designer through whatever happens — being shut out of
+ * the artwork because a database is having a bad day helps nobody. The cost of
+ * that is a lost record, and before this existed the loss was silent: the
+ * gallery_agreements table sat empty for weeks in Dec 2026 because the service
+ * role had never been granted access, and nothing said so. Vercel returns no
+ * runtime logs for this project, so console.error goes nowhere.
+ *
+ * The email carries the acceptance itself, so the record can be written down by
+ * hand and nothing is actually lost.
+ *
+ * One email per failure, deliberately. If the database is down and twenty
+ * designers accept, that is twenty emails — but each one carries a record that
+ * would otherwise be gone, so batching them would defeat the point.
+ */
+async function alertLostAcceptance(record: any, reason: string): Promise<void> {
+  try {
+    const user = process.env.GMAIL_USER;
+    const pass = process.env.GMAIL_APP_PASSWORD;
+    if (!user || !pass) return;
+
+    const r = record || {};
+    const who = [r.first_name, r.last_name].filter(Boolean).join(' ') || '(no name captured)';
+    const school = r.school_name || '(school not identified)';
+
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      auth: { user: user, pass: pass }
+    });
+
+    await transporter.sendMail({
+      from: 'YearbookLife Dashboard <' + user + '>',
+      to: ALERT_TO,
+      subject: 'Art gallery acceptance NOT saved — ' + school,
+      text:
+        'Somebody accepted the art gallery agreement and it could NOT be saved.\n' +
+        'They were let into the artwork anyway, which is intended, so nothing is\n' +
+        'broken for them. But the record is only in this email.\n\n' +
+        'Write it into gallery_agreements by hand if you want to keep it:\n\n' +
+        '  Name:    ' + who + '\n' +
+        '  School:  ' + school + '\n' +
+        '  Deal ID: ' + (r.deal_id || '(none on the link)') + '\n' +
+        '  Time:    ' + new Date().toISOString() + '\n\n' +
+        'Why it failed:\n  ' + reason + '\n\n' +
+        'If this says permission denied, the service role has lost access to the\n' +
+        'table. In the Supabase SQL editor:\n\n' +
+        '  grant all on table gallery_agreements to service_role;\n\n' +
+        'A table the API can reach shows a small globe next to its name in the\n' +
+        'Supabase table editor. No globe means no access.\n'
+    });
+  } catch (e) {
+    // An alert that fails must never take the gallery down with it.
+    console.error('gallery-accept: could not send the lost-acceptance alert', e);
+  }
+}
+
 
 /** Trims and caps a free-text field so nothing unbounded reaches the database. */
 function clean(value: any, max: number): string {
@@ -79,6 +143,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!okKey) return res.status(404).json({ error: 'gallery-closed' });
   }
 
+  // Declared out here so a failure in the catch can still report who it was.
+  let record: any = null;
+
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
 
@@ -96,7 +163,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const verifiedSchool = await schoolFromDeal(dealId);
 
-    const record = {
+    record = {
       first_name: firstName,
       last_name: lastName,
       school_name: verifiedSchool || school || null,
@@ -106,10 +173,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     if (!url || !serviceKey) {
-      // Not configured yet. Log it so the acceptance is not simply lost,
-      // and let them through: the agreement was still shown and accepted.
       console.error('gallery-accept: Supabase is not configured; acceptance not stored:',
                     JSON.stringify(record));
+      await alertLostAcceptance(record, 'Supabase is not configured for this deployment');
       return res.status(200).json({ ok: true, stored: false });
     }
 
@@ -129,6 +195,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('gallery-accept: could not store acceptance:', resp.status, detail,
                     JSON.stringify(record));
       // Still let them in. See the note at the top of this file.
+      await alertLostAcceptance(record, `Supabase refused the write (HTTP ${resp.status}): ${detail}`);
       return res.status(200).json({ ok: true, stored: false });
     }
 
@@ -137,6 +204,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'error';
     console.error('gallery-accept failed:', msg);
+    await alertLostAcceptance(record, 'The request threw before the acceptance could be stored: ' + msg);
     return res.status(200).json({ ok: true, stored: false });
   }
 }
